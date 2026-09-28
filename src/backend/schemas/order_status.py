@@ -16,6 +16,7 @@ class StatusUpdateRequest(BaseModel):
     status: str
     filament_id: UUID | None = None
     grams: float | None = None
+    printer_id: UUID | None = None
 
     @field_validator("status")
     @classmethod

@@ -16,6 +16,7 @@ import { useColorScheme, useTheme, styled } from '@mui/material/styles';
 import MenuIcon from '@mui/icons-material/Menu';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered';
 import RedeemIcon from '@mui/icons-material/Redeem';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
@@ -75,6 +76,7 @@ const navItems: NavItem[] = [
   { label: 'Pedidos', path: '/dashboard/orders', icon: <ReceiptLongIcon />, section: 'General' },
   { label: 'Productos', path: '/dashboard/products', icon: <RedeemIcon />, section: 'Catálogo', lowStockKey: 'products' },
   { label: 'Impresoras', path: '/dashboard/printers', icon: <PrinterIcon color="currentColor" />, section: 'Equipo' },
+  { label: 'Cola', path: '/dashboard/printer-queue', icon: <FormatListNumberedIcon />, section: 'Equipo' },
   { label: 'Filamentos', path: '/dashboard/stock/filaments', icon: <FilamentIcon color="currentColor" hole="var(--rail)" />, section: 'Stock', lowStockKey: 'filaments' },
   { label: 'Insumos', path: '/dashboard/stock/supplies', icon: <InventoryIcon />, section: 'Stock', lowStockKey: 'supplies' },
   { label: 'Historial', path: '/dashboard/stock/movements', icon: <SwapHorizIcon />, section: 'Stock' },

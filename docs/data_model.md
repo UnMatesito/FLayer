@@ -24,6 +24,7 @@ DB: PostgreSQL · ORM: SQLAlchemy 2.0 (async) · Migrations: Alembic
 | `fixed_products` | `product_management` | `users` |
 | `uploads` (SeaweedFS) | `product_management` | — |
 | `printers`, `printer_maintenance` | `printer_profiles` | `users` |
+| `printer_queue_items` | `printer_queue` | `users`, `printers`, `orders` |
 
 ## Schema Conventions
 
@@ -73,8 +74,25 @@ users ──┬── customers ──── orders ──┬── order_notes
         ├── filaments ──── stock_movements ──(order_id)──> orders
         ├── supplies
         ├── printers ──── printer_maintenance
+        │      └── printer_queue_items ──(order_id)──> orders
         └── fixed_products
 ```
+
+## `printer_queue_items` (printer queue, `printer_queue`)
+
+Universal per-printer queue entries for active print work. Items can link to an
+order currently in `printing` or represent manual, non-order printer work.
+
+- `user_id` scopes every item to the operator.
+- `printer_id` points to the active printer queue the item belongs to.
+- `order_id` is nullable and present only for `source='order'`.
+- `source` is `order` or `manual`.
+- `title` is required for manual items and used as an order display snapshot.
+- `notes` stores optional queue context.
+- `status` is `queued`, `done`, or `cancelled`; active board reads use `queued`.
+- `created_at` is the backend/default queue order. Drag order memory is frontend-local.
+- A partial unique index on active `order_id` prevents the same order from being
+  queued more than once while active.
 
 ## Critical Query: Stock Deduction (Atomic Transaction)
 

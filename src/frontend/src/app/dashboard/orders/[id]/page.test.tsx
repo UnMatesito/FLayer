@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { buildTheme } from '@/app/theme';
 import type { OrderDetail } from '@/app/api';
+import * as api from '@/app/api';
 
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'ord-test-1' }),
@@ -25,12 +27,17 @@ vi.mock('@/app/auth-context', () => ({
   }),
 }));
 
+vi.mock('@/components/BudgetBreakdown', () => ({
+  default: () => <div>Presupuesto cargado</div>,
+}));
+
 vi.mock('@/app/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/app/api')>();
   return {
     ...actual,
     fetchOrderDetail: vi.fn(),
     fetchBudget: vi.fn(),
+    fetchPrinters: vi.fn(),
     updateOrderStatus: vi.fn(),
   };
 });
@@ -69,7 +76,29 @@ async function renderPage(orderOverrides: Partial<OrderDetail> = {}) {
   const api = vi.mocked(await import('@/app/api'));
   const order = buildOrder(orderOverrides);
   vi.mocked(api.fetchOrderDetail).mockResolvedValue(order);
-  vi.mocked(api.fetchBudget).mockRejectedValue(new Error('no budget'));
+  if (order.status === 'quoting' && order.has_budget) {
+    vi.mocked(api.fetchBudget).mockResolvedValue({ id: 'budget-1' } as any);
+  } else {
+    vi.mocked(api.fetchBudget).mockRejectedValue(new Error('no budget'));
+  }
+  vi.mocked(api.fetchPrinters).mockResolvedValue([
+    {
+      id: 'printer-1',
+      user_id: 'u1',
+      name: 'Bambu A1',
+      brand: null,
+      model: null,
+      nozzle_sizes: [],
+      power_watts: null,
+      lifespan_hours: null,
+      spare_parts_cost: null,
+      image_url: null,
+      notes: null,
+      is_active: true,
+      created_at: '2026-09-01T10:00:00Z',
+      updated_at: '2026-09-01T10:00:00Z',
+    },
+  ]);
   vi.mocked(api.updateOrderStatus).mockResolvedValue({ id: order.id, status: order.status });
 
   const client = new QueryClient({
@@ -102,5 +131,26 @@ describe('OrderDetailPage R18/R19 delivery-cost button visibility', () => {
     await waitFor(() => {
       expect(screen.queryByText('Agregar costo de Entrega')).toBeNull();
     });
+  });
+
+  it('R13 opens printer modal for printing and submits selected printer', async () => {
+    const user = userEvent.setup();
+    await renderPage({ status: 'quoting', has_budget: true });
+
+    await user.click(await screen.findByRole('button', { name: 'Iniciar impresión' }));
+    expect(await screen.findByText('Seleccionar impresora')).toBeTruthy();
+
+    await user.click(screen.getByRole('combobox', { name: 'Impresora' }));
+    await user.click(screen.getByRole('option', { name: 'Bambu A1' }));
+    await user.click(screen.getByRole('button', { name: 'Iniciar impresión' }));
+
+    await waitFor(() => expect(api.updateOrderStatus).toHaveBeenCalled());
+    expect(vi.mocked(api.updateOrderStatus).mock.calls[0]).toEqual([
+      'ord-test-1',
+      'printing',
+      undefined,
+      undefined,
+      'printer-1',
+    ]);
   });
 });

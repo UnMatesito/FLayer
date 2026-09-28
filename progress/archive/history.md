@@ -313,3 +313,32 @@ Output: dev DB reconciled via migration `022`.
 - Root cause: `AuthProvider` applied the favicon only when `user.favicon_url` changed, but Next.js re-renders `<head>` from route metadata on every client-side navigation (restoring the default `icons.icon: '/logo.svg'` from `layout.tsx`), so the favicon reverted and nothing re-applied it
 - Fix: `auth-context.tsx` now depends on `usePathname()` — the favicon (and browser title) re-apply on every route change
 - Added regression test simulating a head wipe + navigation; 41 frontend tests pass, `tsc` clean, production build clean
+
+## Session 24 — 2026-09-25
+
+**Feature:** `printer_queue`
+**Transition:** `in_progress` → `done`
+
+`implementer` wrote:
+- Backend: `printer_queue_items` migration `023`, `PrinterQueueItem` model, schemas, `PrinterQueueService`, and 5 endpoints (`GET /api/printer-queue`, `GET /api/printer-queue/eligible-orders`, `POST /api/printer-queue/items`, `PATCH .../move`, `PATCH .../status`), all tenant-scoped
+- Order-status integration: `PATCH /api/orders/{id}/status` accepts an optional `printer_id` for `printing` and creates the linked queue item in the same transaction; non-printing order transitions close the linked queue item
+- Frontend: `/dashboard/printer-queue` page (selected printer, long cards, 2x3-dot drag grabber, drag-order memory in `localStorage`, move/complete/cancel, manual add, inline errors, pagination at 10), sidebar `Cola` nav item, and a printer-selection modal on the order detail `printing` action
+- Redesign decisions: completing a linked queue item moves its order to `ready`; orders only enter a queue from the order detail modal, never from the queue page; drag order is frontend-local (no backend `position` column or reorder endpoint)
+
+`reviewer` (agent, mutation-testing based): APPROVED after 5 rounds — `progress/review_printer_queue.md`
+- Rounds 1-4 rejected for coverage gaps: R8 `delivered` cleanup, R9 inactive-printer/no-mutation, R6/R7 memory pruning, R14 saved-order-before-pagination and next-page, R10 read isolation, R5 `created_at` fallback, R12 refetch, R11 grabber/summary/layout/source-chip, and R12 "no backend reorder request"
+- Round 4 surfaced a real implementation gap: the R12 removal/exit animation did not exist. Implemented `animateOutThenRefresh` (`exitingIds` + `REMOVAL_ANIMATION_MS`) so completed/cancelled/moved cards fade and slide out before the refetch, and deferred invalidation accordingly
+- Final verification: 260 backend tests pass (89% coverage), 65 frontend tests across 14 files, `pnpm build` and `tsc --noEmit` clean, `ruff` clean on touched files
+- 7 non-blocking recommendations recorded in the review doc; no mutant survived the final suite
+
+Output: `printer_queue` marked `done` in `feature_list.json`.
+
+## Session 25 — 2026-09-28
+
+**Feature:** `printer_queue`
+**Transition:** `done` → committed
+
+- Committed the completed `printer_queue` feature after SDD closeout: specs, implementation docs, review record, migration/model/schemas/service/API, order-status integration, frontend queue UI, order-detail printer modal, tests, data model docs, and project status files.
+- Pre-commit SDD harness verification: `./init.sh` passed.
+
+Output: feature ready in git history.

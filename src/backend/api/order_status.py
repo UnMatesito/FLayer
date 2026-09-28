@@ -23,6 +23,7 @@ from backend.schemas.order_status import (
 )
 from backend.services.email_service import email_service
 from backend.services.product_stock_service import product_stock_service
+from backend.services.printer_queue_service import printer_queue_service
 from backend.services.stock_service import stock_service
 
 logger = logging.getLogger(__name__)
@@ -188,6 +189,14 @@ async def update_order_status(
             )
 
     order.status = new_status
+    if new_status == "printing" and body.printer_id is not None:
+        await printer_queue_service.queue_order_for_printing(
+            db=db,
+            user_id=current_user.id,
+            printer_id=body.printer_id,
+            order=order,
+        )
+    await printer_queue_service.close_for_order_status(db, current_user.id, order_id, new_status)
     await db.commit()
     await db.refresh(order)
 

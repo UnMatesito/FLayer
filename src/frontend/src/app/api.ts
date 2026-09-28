@@ -586,10 +586,12 @@ export async function updateOrderStatus(
   status: string,
   filamentId?: string,
   grams?: number,
+  printerId?: string,
 ): Promise<StatusChangeResponse> {
   const body: Record<string, unknown> = { status };
   if (filamentId !== undefined) body.filament_id = filamentId;
   if (grams !== undefined) body.grams = grams;
+  if (printerId !== undefined) body.printer_id = printerId;
   const res = await fetch(`${API_BASE}/orders/${orderId}/status`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -1225,5 +1227,97 @@ export async function createPrinterMaintenance(id: string, payload: MaintenanceC
 export async function fetchPrinterCatalog(): Promise<PrinterCatalog> {
   const res = await fetch(`${API_BASE}/printers/catalog`, { credentials: 'include' });
   if (!res.ok) throw await errorFromResponse(res, 'No se pudo cargar el catálogo de impresoras');
+  return res.json();
+}
+
+export interface QueuePrinter {
+  id: string;
+  name: string;
+  image_url: string | null;
+}
+
+export interface PrinterQueueItem {
+  id: string;
+  printer_id: string;
+  source: 'order' | 'manual';
+  order_id: string | null;
+  title: string;
+  customer_name: string | null;
+  order_description: string | null;
+  notes: string | null;
+  status: 'queued' | 'done' | 'cancelled';
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrinterQueue {
+  printer: QueuePrinter;
+  items: PrinterQueueItem[];
+}
+
+export interface PrinterQueueBoard {
+  printers: PrinterQueue[];
+}
+
+export interface QueueEligibleOrder {
+  id: string;
+  short_id: string;
+  customer_name: string;
+  description: string;
+  updated_at: string;
+}
+
+export interface QueueItemCreate {
+  printer_id: string;
+  order_id?: string;
+  title?: string;
+  notes?: string;
+}
+
+export async function fetchPrinterQueue(): Promise<PrinterQueueBoard> {
+  const res = await fetch(`${API_BASE}/printer-queue`, { credentials: 'include' });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudo cargar la cola');
+  return res.json();
+}
+
+export async function fetchQueueEligibleOrders(): Promise<QueueEligibleOrder[]> {
+  const res = await fetch(`${API_BASE}/printer-queue/eligible-orders`, { credentials: 'include' });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudieron cargar los pedidos imprimibles');
+  return res.json();
+}
+
+export async function createQueueItem(payload: QueueItemCreate): Promise<PrinterQueueItem> {
+  const res = await fetch(`${API_BASE}/printer-queue/items`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudo agregar a la cola');
+  return res.json();
+}
+
+export async function moveQueueItem(itemId: string, printerId: string): Promise<PrinterQueueItem> {
+  const res = await fetch(`${API_BASE}/printer-queue/items/${itemId}/move`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ printer_id: printerId }),
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudo mover el trabajo');
+  return res.json();
+}
+
+export async function updateQueueItemStatus(
+  itemId: string,
+  status: 'done' | 'cancelled',
+): Promise<PrinterQueueItem> {
+  const res = await fetch(`${API_BASE}/printer-queue/items/${itemId}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudo actualizar la cola');
   return res.json();
 }

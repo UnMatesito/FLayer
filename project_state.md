@@ -1,8 +1,8 @@
 # Project State
 
-**Current feature:** none (brand_identity + create_order done)
-**Status:** `dash_enhancement` DONE; ready to commit
-**Next:** `registration`, `email_notifications`, `reports`, `multi_language`, or `export_final_budget`
+**Current feature:** none — `printer_queue` done
+**Status:** `printer_queue` `done`; reviewer APPROVED 2026-09-25 after 5 rounds
+**Next:** pick a pending feature from `feature_list.json`
 
 ## Architecture
 
@@ -18,6 +18,9 @@ FastAPI + Next.js 16 + PostgreSQL (Docker) + MUI v7. SDD workflow (spec → code
 
 ## Relevant files
 
+- `progress/review_printer_queue.md`
+- `progress/impl_printer_queue.md`
+- `specs/printer_queue/{requirements,design,tasks}.md`
 - `specs/dash_enhancement/{requirements,design,tasks}.md`
 - `progress/impl_dash_enhancement.md`
 
@@ -27,4 +30,4 @@ None.
 
 ## Next
 
-`registration` (no deps beyond auth — deferred registration UI), `email_notifications` (depends on `order_status`), `reports` (depends on `dashboard`), `multi_language` (depends on `authentication` + `dashboard`), or `export_final_budget` (depends on `generate_budget`). See `feature_list.json` for dependency graph.
+Choose the next feature from `feature_list.json`.

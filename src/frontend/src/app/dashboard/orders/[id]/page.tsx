@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   Button, Chip, CircularProgress, Alert, Table, TableBody, TableCell, TableRow,
+  Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Select,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AddIcon from '@mui/icons-material/Add';
@@ -12,8 +13,8 @@ import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import ProtectedRoute from '@/app/protected-route';
 import {
-  fetchOrderDetail, updateOrderStatus, fetchBudget,
-  type OrderDetail, type BudgetResponse,
+  fetchOrderDetail, updateOrderStatus, fetchBudget, fetchPrinters,
+  type OrderDetail, type BudgetResponse, type Printer,
 } from '@/app/api';
 import BudgetForm from '@/components/BudgetForm';
 import BudgetBreakdown from '@/components/BudgetBreakdown';
@@ -26,6 +27,8 @@ export default function OrderDetailPage() {
   const queryClient = useQueryClient();
   const [budgetFormOpen, setBudgetFormOpen] = useState(false);
   const [deliveryCostOpen, setDeliveryCostOpen] = useState(false);
+  const [printerDialogOpen, setPrinterDialogOpen] = useState(false);
+  const [selectedPrinterId, setSelectedPrinterId] = useState('');
 
   const { data: order, isLoading, error } = useQuery<OrderDetail>({
     queryKey: ['order', id],
@@ -43,12 +46,24 @@ export default function OrderDetailPage() {
     retry: false,
   });
 
+  const { data: printers = [], isLoading: printersLoading } = useQuery<Printer[]>({
+    queryKey: ['printers'],
+    queryFn: fetchPrinters,
+    enabled: printerDialogOpen,
+  });
+
   const statusMutation = useMutation({
-    mutationFn: (newStatus: string) => updateOrderStatus(id, newStatus),
-    onSuccess: (_data, newStatus) => {
+    mutationFn: ({ newStatus, printerId }: { newStatus: string; printerId?: string }) => (
+      updateOrderStatus(id, newStatus, undefined, undefined, printerId)
+    ),
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['order', id] });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
-      if (newStatus === 'quoting') {
+      queryClient.invalidateQueries({ queryKey: ['printer-queue'] });
+      queryClient.invalidateQueries({ queryKey: ['printer-queue', 'eligible-orders'] });
+      setPrinterDialogOpen(false);
+      setSelectedPrinterId('');
+      if (variables.newStatus === 'quoting') {
         setBudgetFormOpen(true);
       }
     },
@@ -80,6 +95,19 @@ export default function OrderDetailPage() {
   const actions = getStatusActions(order.work_type)[order.status] || [];
   const isMutationPending = statusMutation.isPending;
   const printingBlockedByMissingBudget = !isProduct && order.status === 'quoting' && (budgetLoading || !budget);
+
+  const handleStatusAction = (targetStatus: string) => {
+    if (targetStatus === 'printing') {
+      setPrinterDialogOpen(true);
+      return;
+    }
+    statusMutation.mutate({ newStatus: targetStatus });
+  };
+
+  const startPrinting = () => {
+    if (!selectedPrinterId) return;
+    statusMutation.mutate({ newStatus: 'printing', printerId: selectedPrinterId });
+  };
 
   return (
     <ProtectedRoute>
@@ -181,7 +209,7 @@ export default function OrderDetailPage() {
                     key={action.targetStatus}
                     variant="contained"
                     color={action.color}
-                    onClick={() => statusMutation.mutate(action.targetStatus)}
+                    onClick={() => handleStatusAction(action.targetStatus)}
                     disabled={disabled}
                   >
                     {action.label}
@@ -284,6 +312,48 @@ export default function OrderDetailPage() {
         initialPrecioEnvio={order.delivery_precio_envio}
         onClose={() => setDeliveryCostOpen(false)}
       />
+
+      <Dialog open={printerDialogOpen} onClose={() => setPrinterDialogOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Seleccionar impresora</DialogTitle>
+        <DialogContent className="flex flex-col gap-2 pt-2">
+          {printersLoading ? (
+            <div className="flex justify-center p-3"><CircularProgress size={24} /></div>
+          ) : printers.length === 0 ? (
+            <Alert severity="info">
+              No hay impresoras activas. Registrá una impresora antes de iniciar la impresión.
+            </Alert>
+          ) : (
+            <FormControl fullWidth>
+              <InputLabel id="printing-printer-label">Impresora</InputLabel>
+              <Select
+                labelId="printing-printer-label"
+                label="Impresora"
+                value={selectedPrinterId}
+                onChange={(event) => setSelectedPrinterId(event.target.value)}
+              >
+                {printers.map((printer) => (
+                  <MenuItem key={printer.id} value={printer.id}>{printer.name}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
+          {statusMutation.isError && (
+            <Alert severity="error">
+              {statusMutation.error instanceof Error ? statusMutation.error.message : 'Error al iniciar la impresión'}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPrinterDialogOpen(false)}>Cancelar</Button>
+          {printers.length === 0 ? (
+            <Button variant="contained" onClick={() => router.push('/dashboard/printers')}>Ir a impresoras</Button>
+          ) : (
+            <Button variant="contained" onClick={startPrinting} disabled={!selectedPrinterId || statusMutation.isPending}>
+              Iniciar impresión
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
     </ProtectedRoute>
   );
 }
