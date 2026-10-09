@@ -48,6 +48,9 @@ class AsyncSessionWrapper:
     async def commit(self):
         self._session.commit()
 
+    async def rollback(self):
+        self._session.rollback()
+
     async def refresh(self, instance):
         self._session.refresh(instance)
 
@@ -75,7 +78,8 @@ def db_session(db_engine):
     session = TestSession(bind=connection)
     yield session
     session.close()
-    transaction.rollback()
+    if transaction.is_active:
+        transaction.rollback()
     connection.close()
 
 

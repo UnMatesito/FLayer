@@ -1,5 +1,6 @@
 import uuid
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 from jose import jwt
 
@@ -140,20 +141,26 @@ class TestPatchMe:
 
 class TestRegisterColor:
     def test_register_with_optional_color(self, client, db_session):
-        admin_token, _ = _admin_token(db_session)
+        from backend.services.email_service import email_service
 
-        response = client.post(
-            "/api/auth/register",
-            json={
-                "email": "colored@example.com",
-                "name": "Colored",
-                "password": "securepass123",
-                "primary_color": "#aa44ff",
-            },
-            headers={"Authorization": f"Bearer {admin_token}"},
-        )
+        original = email_service.send_otp
+        email_service.send_otp = AsyncMock()
+
+        try:
+            response = client.post(
+                "/api/auth/register",
+                json={
+                    "email": "colored@example.com",
+                    "name": "Colored",
+                    "password": "securepass123",
+                    "currency": "ARS",
+                    "primary_color": "#aa44ff",
+                },
+            )
+        finally:
+            email_service.send_otp = original
         assert response.status_code == 201
-        assert response.json()["primary_color"] == "#AA44FF"
+        assert response.json()["user"]["primary_color"] == "#AA44FF"
 
         from sqlalchemy import select
         result = db_session.execute(select(User).where(User.email == "colored@example.com"))
@@ -161,32 +168,36 @@ class TestRegisterColor:
         assert user.primary_color == "#AA44FF"
 
     def test_register_omitted_color_null(self, client, db_session):
-        admin_token, _ = _admin_token(db_session)
+        from backend.services.email_service import email_service
 
-        response = client.post(
-            "/api/auth/register",
-            json={
-                "email": "plain@example.com",
-                "name": "Plain",
-                "password": "securepass123",
-            },
-            headers={"Authorization": f"Bearer {admin_token}"},
-        )
+        original = email_service.send_otp
+        email_service.send_otp = AsyncMock()
+
+        try:
+            response = client.post(
+                "/api/auth/register",
+                json={
+                    "email": "plain@example.com",
+                    "name": "Plain",
+                    "password": "securepass123",
+                    "currency": "ARS",
+                },
+            )
+        finally:
+            email_service.send_otp = original
         assert response.status_code == 201
-        assert response.json()["primary_color"] is None
+        assert response.json()["user"]["primary_color"] is None
 
     def test_register_invalid_color_422(self, client, db_session):
-        admin_token, _ = _admin_token(db_session)
-
         response = client.post(
             "/api/auth/register",
             json={
                 "email": "badcolor@example.com",
                 "name": "Bad Color",
                 "password": "securepass123",
+                "currency": "ARS",
                 "primary_color": "#12345",
             },
-            headers={"Authorization": f"Bearer {admin_token}"},
         )
         assert response.status_code == 422
 

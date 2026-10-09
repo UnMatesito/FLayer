@@ -21,6 +21,7 @@ import {
   type Filament, type FilamentCreate, type FilamentSettings,
 } from '@/app/api';
 import { FilamentIcon } from '@/components/FilamentIcon';
+import BrandColorPicker from '@/components/BrandColorPicker';
 import Pagination, { usePagination } from '@/components/Pagination';
 import { useDashboardFeedback } from '../../feedback';
 import { normalizeApiError } from '@/app/error-normalizer';
@@ -81,12 +82,12 @@ function AddFilamentDrawer({ open, onClose }: { open: boolean; onClose: () => vo
         <div className="mt-2 flex flex-col gap-2">
           <TextField label="Nombre de color" value={form.color_name} onChange={(e) => setForm({ ...form, color_name: e.target.value })} fullWidth required />
           <TextField label="Marca" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} fullWidth />
-          <div className="flex items-center gap-1">
-            <span className="text-sm text-slate">Color</span>
-            <label className="flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-md border border-line p-1">
-              <input type="color" value={form.color_hex} onChange={(e) => setForm({ ...form, color_hex: e.target.value })} className="h-full w-full cursor-pointer border-none bg-transparent p-0" />
-            </label>
-          </div>
+          <BrandColorPicker
+            value={form.color_hex}
+            onChange={(next) => setForm({ ...form, color_hex: next })}
+            label="Color del filamento"
+            variant="compact"
+          />
           <FormControl fullWidth>
             <InputLabel>Tipo</InputLabel>
             <Select value={form.filament_type} label="Tipo" onChange={(e) => setForm({ ...form, filament_type: e.target.value })}>

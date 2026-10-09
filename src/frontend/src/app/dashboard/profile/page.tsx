@@ -31,6 +31,7 @@ import {
   type User,
 } from '../../api';
 import { EMBER } from '../../theme';
+import BrandColorPicker from '@/components/BrandColorPicker';
 import { useDashboardFeedback } from '../feedback';
 import { normalizeApiError } from '../../error-normalizer';
 
@@ -506,40 +507,29 @@ export default function ProfilePage() {
             <p className="mb-2 text-[0.95rem] font-semibold">
               Color de acento
             </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2">
-            <label className="block">
-              <input
-                type="color"
+            <div className="flex flex-col gap-3">
+              <BrandColorPicker
                 value={previewColor}
-                onChange={(e) => setHex(e.target.value.toUpperCase())}
-                aria-label="Elegir color de acento"
-                className="h-[40px] w-[40px] cursor-pointer rounded-md border border-line bg-transparent p-0"
+                onChange={setHex}
+                label="Color de acento"
+                helperText="Se aplica a la barra de hoy del gráfico y a la navegación al instante."
+                onReset={() => setHex('')}
               />
-            </label>
-            <TextField
-              value={hex}
-              onChange={(e) => setHex(e.target.value)}
-              placeholder="#FF8400"
-              size="small"
-              error={!!hexError}
-              slotProps={{ htmlInput: { className: 'font-mono' }, inputLabel: { shrink: true } }}
-            />
-          </div>
-          <Button
-            variant="contained"
-            onClick={handleSaveColor}
-            disabled={colorMutation.isPending}
-            startIcon={colorMutation.isPending ? <CircularProgress size={16} /> : undefined}
-            className="shrink-0"
-          >
-            Guardar
-          </Button>
-        </div>
-        {hexError && <FieldError message={hexError} />}
-        <p className="mt-1 text-[0.8rem] text-slate">
-          Vacío restaura el color por defecto. Se aplica a la barra de hoy del gráfico y a la
-          navegación al instante.
+              <div>
+                <Button
+                  variant="contained"
+                  onClick={handleSaveColor}
+                  disabled={colorMutation.isPending}
+                  startIcon={colorMutation.isPending ? <CircularProgress size={16} /> : undefined}
+                  className="shrink-0"
+                >
+                  Guardar
+                </Button>
+              </div>
+            </div>
+            {hexError && <FieldError message={hexError} />}
+            <p className="mt-1 text-[0.8rem] text-slate">
+              Sin color elegido, el panel usa el acento por defecto de Flayer.
         </p>
       </div>
 

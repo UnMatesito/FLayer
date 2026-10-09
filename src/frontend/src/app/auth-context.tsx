@@ -9,12 +9,21 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { fetchMe, login as apiLogin, logout as apiLogout, verifyOtp as apiVerifyOtp, type User } from './api';
+import {
+  fetchMe,
+  login as apiLogin,
+  logout as apiLogout,
+  registerUser,
+  verifyOtp as apiVerifyOtp,
+  type RegisterPayload,
+  type User,
+} from './api';
 
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  register: (payload: RegisterPayload) => Promise<void>;
   verifyOtp: (code: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<User>;
@@ -59,6 +68,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   }, []);
 
+  const register = useCallback(async (payload: RegisterPayload) => {
+    const res = await registerUser(payload);
+    setUser(res.user);
+  }, []);
+
   const verifyOtp = useCallback(async (code: string) => {
     await apiVerifyOtp(code);
     const userData = await fetchMe();
@@ -78,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, verifyOtp, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login, register, verifyOtp, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
-import { applyFavicon, AuthProvider } from './auth-context';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import * as api from './api';
+import { applyFavicon, AuthProvider, useAuth } from './auth-context';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => currentPath,
@@ -19,6 +21,7 @@ vi.mock('./api', () => ({
     currency: 'ARS',
   }),
   login: vi.fn(),
+  registerUser: vi.fn(),
   logout: vi.fn(),
   verifyOtp: vi.fn(),
 }));
@@ -27,6 +30,7 @@ let currentPath = '/dashboard';
 
 describe('applyFavicon', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     document.head.innerHTML = '';
   });
 
@@ -63,5 +67,55 @@ describe('applyFavicon', () => {
     await waitFor(() => {
       expect(document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.getAttribute('href')).toBe('/uploads/favicon-user.png?v=1');
     });
+  });
+});
+
+function RegisterProbe() {
+  const { user, register } = useAuth();
+  return (
+    <div>
+      <p>{user?.email ?? 'sin usuario'}</p>
+      <button
+        type="button"
+        onClick={() => register({ name: 'New User', email: 'new@example.com', password: 'securepass123', currency: 'MXN' })}
+      >
+        Registrar
+      </button>
+    </div>
+  );
+}
+
+describe('AuthProvider registration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.head.innerHTML = '';
+  });
+
+  it('stores the OTP-pending user returned by registration', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.fetchMe).mockRejectedValueOnce(new Error('not authenticated'));
+    vi.mocked(api.registerUser).mockResolvedValue({
+      otp_required: true,
+      user: {
+        id: 'u2',
+        email: 'new@example.com',
+        name: 'New User',
+        business_name: null,
+        primary_color: null,
+        logo_url: null,
+        favicon_url: null,
+        currency: 'MXN',
+      },
+    });
+
+    render(
+      <AuthProvider>
+        <RegisterProbe />
+      </AuthProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Registrar' }));
+
+    await waitFor(() => expect(screen.getByText('new@example.com')).toBeTruthy());
   });
 });

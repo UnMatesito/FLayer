@@ -1,7 +1,7 @@
 {
   "features": [
     { "name": "authentication", "status": "done", "depends_on": [] },
-    { "name": "registration", "status": "pending", "depends_on": [ "authentication" ] },
+    { "name": "registration", "status": "done", "depends_on": [ "authentication" ] },
     { "name": "create_order", "status": "done", "depends_on": [ "authentication" ] },
     { "name": "order_status", "status": "done", "depends_on": [ "create_order" ] },
     { "name": "generate_budget", "status": "done", "depends_on": [ "create_order" ] },

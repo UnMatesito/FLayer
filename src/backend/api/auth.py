@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import bcrypt
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
 from jose import jwt
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_current_user, get_verified_user
@@ -264,32 +264,48 @@ async def delete_favicon(
 @router.post("/register", response_model=RegisterResponse, status_code=201)
 async def register(
     body: RegisterRequest,
+    response: Response,
     db: AsyncSession = Depends(get_db),
-    _current_user: User = Depends(get_verified_user),
 ) -> RegisterResponse:
-    result = await db.execute(select(User).where(User.email == body.email))
+    normalized_email = body.email.strip().lower()
+    result = await db.execute(
+        select(User).where(func.lower(func.trim(User.email)) == normalized_email)
+    )
     if result.scalar_one_or_none() is not None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Email already registered",
+            detail="Este email ya está siendo usado.",
         )
 
     hashed = bcrypt.hashpw(body.password.encode(), bcrypt.gensalt()).decode()
     user = User(
-        email=body.email,
+        email=normalized_email,
         name=body.name,
+        business_name=body.business_name,
         hashed_password=hashed,
         primary_color=body.primary_color,
+        currency=body.currency,
     )
     db.add(user)
+
+    try:
+        await db.flush()
+        await _create_and_send_otp(user, db)
+    except Exception as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not send verification code",
+        ) from exc
+
+    token = _create_token(user, otp_verified=False)
+    _set_token_cookie(response, token)
     await db.commit()
     await db.refresh(user)
 
     return RegisterResponse(
-        id=user.id,
-        email=user.email,
-        name=user.name,
-        primary_color=user.primary_color,
+        user=_user_response(user),
+        otp_required=True,
     )
 
 

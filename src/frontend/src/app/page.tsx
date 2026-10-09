@@ -3,7 +3,6 @@
 import { Button } from '@mui/material';
 import Link from 'next/link';
 import { FlayerLogo } from '@/components/FlayerLogo';
-
 const nozzlePath =
   'M365.099,236.326C359.857,239.368 314.396,234.909 310.769,238.751C310.752,238.769 248.258,310.244 246.353,312.37C240.932,318.421 238.743,322.702 234.501,322.713C194.798,322.81 194.603,322.458 193.606,321.397C192.142,319.836 128.972,247.471 125.446,243.548C122.537,240.311 121.146,237.304 117.502,237.288C69.22,237.076 66.723,238.58 66.714,234.498C66.692,224.585 66.441,111.895 66.814,110.588C67.761,107.273 107.492,111.093 109.098,108.326C109.697,107.293 108.802,4.562 109.583,3.547C110.296,2.62 110.603,2.713 317.5,2.714C324.357,2.714 322.714,5.619 322.714,12.5C322.716,108.028 322.57,108.457 323.674,109.098C325.489,110.151 364.364,107.711 365.186,110.588C365.286,110.937 365.478,232.624 365.099,236.326ZM151.966,151.5C152.389,96.311 151.335,46.728 152.649,45.683C153.477,45.025 278.523,45.025 279.351,45.683C280.884,46.903 279.633,150.039 280.034,151.5C280.529,153.301 321.914,149.971 322.665,153.467C322.688,153.575 322.866,192.592 322.563,193.523C321.588,196.525 292.395,193.002 289.751,195.756C288.945,196.595 257.109,233.177 252.39,238.404C217.456,277.104 217.645,281.576 214.615,278.385C212.856,276.534 166.364,223.064 160.92,217.131C159.503,215.587 146.345,200.326 145.081,198.861C139.433,192.31 136.475,195.175 111.484,194.706C108.263,194.645 108.668,192.806 109.287,154.495C109.344,150.921 112.155,152.198 149.495,152.034C151.022,152.028 151.839,151.527 151.966,151.5Z';
 
@@ -66,12 +65,20 @@ export default function HomePage() {
         <Link href="/" aria-label="Flayer — inicio" className="block">
           <FlayerLogo size={24} />
         </Link>
-        <Link
-          href="/dashboard"
-          className="whitespace-nowrap text-sm font-medium text-slate transition-colors hover:text-ink"
-        >
-          Acceso del taller
-        </Link>
+        <nav className="flex items-center gap-4">
+          <Link
+            href="/register"
+            className="whitespace-nowrap text-sm font-semibold text-primary transition-colors hover:text-ink"
+          >
+            Crear cuenta
+          </Link>
+          <Link
+            href="/dashboard"
+            className="whitespace-nowrap text-sm font-medium text-slate transition-colors hover:text-ink"
+          >
+            Acceso del taller
+          </Link>
+        </nav>
       </header>
 
       <section className="relative overflow-hidden bg-plate pb-14 pt-12 lg:pb-20 lg:pt-16">
@@ -96,7 +103,10 @@ export default function HomePage() {
             Flayer ordena las solicitudes de tus clientes, calcula presupuestos
             por gramo y vatio, y lleva el stock de filamentos al día.
           </p>
-          <div className="mt-8">
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <Button variant="contained" component={Link} href="/register" size="large">
+              Crear cuenta
+            </Button>
             <Button variant="contained" component={Link} href="/dashboard" size="large">
               Abrir el dashboard
             </Button>

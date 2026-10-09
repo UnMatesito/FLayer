@@ -342,3 +342,40 @@ Output: `printer_queue` marked `done` in `feature_list.json`.
 - Pre-commit SDD harness verification: `./init.sh` passed.
 
 Output: feature ready in git history.
+
+## Session 26 — 2026-09-28
+
+**Feature:** `registration`
+**Transition:** `spec_ready` → `done`
+
+- Spec revised and approved for public signup: `/register`, normalized unique emails, required currency, frontend-only placeholder language selector, email OTP send/resend/verify, and dashboard redirect after successful OTP verification.
+- Implementer wrote backend registration changes (`POST /api/auth/register` public signup, currency persistence, password hashing, OTP creation/email, unverified auth cookie, rollback on OTP email failure), frontend `/register`, auth-context registration support, and registration/OTP tests.
+- Post-approval access fixes added visible account creation links from `/` to `/register` and from `/login` via `No tienes cuenta? Crear una`; R12/R13 specs, tests, and traceability added. Later post-approval fixes restored missing profile color and business-name fields in `/register`, sending selected `primary_color` and trimmed `business_name`.
+- Reviewer APPROVED with no recommended changes; later R12/R13, profile-color, and business-name re-reviews also APPROVED. Verdicts recorded inline in `progress/impl_registration.md`.
+- Verification: 264 backend tests pass with 95% total coverage under `poetry run pytest --cov`; touched backend files `api/auth.py` 100% and `schemas/auth.py` 95%; frontend targeted tests 10 passed, full frontend tests 73 passed, `npx tsc --noEmit` passed, `npm run build` passed, `./init.sh` passed. Frontend lint tooling is unavailable in the current repo config (`next lint` unsupported by current Next CLI; `npx eslint .` missing `@eslint/eslintrc`).
+
+Output: `registration` marked `done` in `feature_list.json`.
+
+## Session 27 — 2026-09-28
+
+**Feature:** `registration`
+**Transition:** `done` → `done` (post-approval refinement)
+
+- Replaced the duplicate-email registration message `Email already registered` with `Este email ya está siendo usado.` in `src/backend/api/auth.py`, after human feedback that the error must state the email is already in use.
+- Updated `specs/registration/requirements.md` (R4) and `specs/registration/design.md` to pin the user-facing message, and recorded the refinement in `progress/impl_registration.md` with a DUPLICATE EMAIL RE-REVIEW APPROVED verdict.
+- Pinned the message at both boundaries: `test_register_duplicate_normalized_email_does_not_mutate_or_send_email` now asserts the response `detail`, and the register page test mocks/asserts the Spanish copy.
+- Fixed 3 failing register page tests caused by stale `/Nombre del taller/` queries; tests now match the shipped `Nombre del Negocio` label.
+- Verification: `poetry run pytest -q` → 264 passed; `poetry run pytest tests/integration/test_auth.py -q` → 18 passed; `npm test` → 75 passed (18 files); `npx tsc --noEmit` → passed; `./init.sh` → Verification OK. Frontend lint tooling still unavailable in the current repo config.
+
+Output: no status transition; `registration` remains `done` and uncommitted.
+
+## Session 28 — 2026-10-09
+
+**Feature:** `registration`
+**Transition:** `done` → committed
+
+- Human approved the final registration implementation, including the public signup flow, profile color/business-name capture, duplicate-email copy, register/login visual treatment, and inline email OTP verification.
+- Final auth UI refinement removed the standalone `/verify-otp` page from the app route tree. Successful login and registration now continue in-place by revealing the shared OTP card; successful OTP verification still redirects to `/dashboard`.
+- Verification for the final refinement: `npm test -- src/app/login/page.test.tsx src/app/register/page.test.tsx` passed (14 tests), and `npm run build` passed with no `/verify-otp` route generated.
+
+Output: registration approved by the human and ready to commit.

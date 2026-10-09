@@ -311,6 +311,20 @@ export interface LoginResponse {
   otp_required: boolean;
 }
 
+export interface RegisterPayload {
+  email: string;
+  name: string;
+  business_name?: string | null;
+  password: string;
+  currency: Currency;
+  primary_color?: string | null;
+}
+
+export interface RegisterResponse {
+  user: User;
+  otp_required: boolean;
+}
+
 export async function updateProfile(payload: ProfileUpdate): Promise<User> {
   const res = await fetch(`${API_BASE}/auth/me`, {
     method: 'PATCH',
@@ -474,6 +488,19 @@ export async function login(email: string, password: string): Promise<LoginRespo
   });
   if (!res.ok) {
     throw await errorFromResponse(res, 'No se pudo iniciar sesión');
+  }
+  return res.json();
+}
+
+export async function registerUser(payload: RegisterPayload): Promise<RegisterResponse> {
+  const res = await fetch(`${API_BASE}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    throw await errorFromResponse(res, 'No se pudo crear la cuenta');
   }
   return res.json();
 }

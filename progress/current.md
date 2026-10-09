@@ -1,6 +1,17 @@
 # Current
 
-**Feature:** none — `printer_queue` closed this session.
+**Feature:** none — `registration` closed this session.
+
+**registration:** DONE — public signup implemented and reviewer APPROVED
+2026-09-28 with inline verdict in `progress/impl_registration.md`. Feature
+supports `/register`, normalized unique emails, currency persistence, OTP email
+send/resend/verify, dashboard redirect after successful verification, and a
+frontend-only language selector placeholder. Post-approval access fixes added
+`/` → `/register` and `/login` → `/register` links; a later fix restored the
+missing profile color field in `/register`; another fix restored business name
+capture in registration. Reviewer re-approved R12/R13, the profile color fix,
+the business-name fix, and the duplicate-email copy change. Marked `done` in
+`feature_list.json`.
 
 **printer_queue:** DONE — R1-R14 + R7a, reviewer APPROVED 2026-09-25 after 5
 mutation-testing rounds, marked `done` in `feature_list.json`. Human confirmed
@@ -18,6 +29,18 @@ APPROVED). Marked `done` in `feature_list.json`.
 
 ## Done this session
 
+- `registration`: spec prepared 2026-09-28 for public signup. Scope: change `POST /api/auth/register` to create a user with required currency, enforce normalized unique emails, send an email OTP, set an OTP-pending auth cookie, add `/register` UI with currency options/default plus a frontend-only language selector placeholder, reuse `/verify-otp`, and redirect to `/dashboard` after correct OTP verification. Marked `spec_ready`; pending human approval before implementation.
+- `registration`: human approved the public signup spec; moved to `in_progress` and launched implementer.
+- `registration`: implementer completed backend/frontend work and reviewer APPROVED with no recommendations. Verification: 264 backend tests, 73 frontend tests, `tsc`, build, and `./init.sh` pass; frontend lint tooling is currently unavailable because `next lint` is unsupported by the current Next CLI and `npx eslint .` is missing `@eslint/eslintrc`. Marked `done`.
+- `registration`: post-approval access fixes implemented after human feedback: public landing page now links to `/register`, and `/login` shows `No tienes cuenta? Crear una` linking to `/register`. Added R12/R13 specs, tests, traceability, and reviewer re-approval.
+- `registration`: post-approval profile color gap fixed after human feedback: `/register` now includes `Color del perfil` and sends selected `primary_color`; focused register test passes and reviewer re-approved R1/R3.
+- `registration`: post-approval business-name gap fixed after human feedback: `/register` now includes `Nombre del Negocio`, sends trimmed `business_name`, and backend persists/returns it; targeted backend/frontend tests pass and reviewer re-approved R1/R2/R3/R6.
+- `registration`: post-approval duplicate-email copy improved after human feedback: `POST /api/auth/register` now returns `Este email ya está siendo usado.` and the register form surfaces it. R4 now pins the message, backend + frontend tests assert it, and stale `Nombre del taller` test queries were realigned to the shipped `Nombre del Negocio` label. Reviewer re-approved.
+- `registration`: register UI reworked after human feedback — shared tonal `BrandColorPicker` (with `react-color-palette`) adopted by `/register`, `/dashboard/profile` and the filament drawer, and the page now runs a color-driven animated aurora. R14/R15 added, reviewer re-approved, 85 frontend tests.
+- `registration`: register view is now full width with no horizontal scrolling (R16): responsive padding replaces the `max-w-6xl` cap, the root uses `overflow-x-clip` instead of `overflow-hidden`, grid tracks are `minmax(0, …)` so nothing can push the page wider than the screen, and the picker preview row wraps.
+- `registration`: dark-mode contrast and brand-ink color fixed after human feedback (R19). Public pages never set `data-mui-color-scheme`, so the dark overrides in `globals.css` never fired and a white 92% aurora wash sat under light-gray text (~2:1 on `Elegís el acento…`); dark values now also apply from `prefers-color-scheme`. `ColorService.toHsv` was being called with a hex string instead of an `IColor` and returned junk, which had been derailing the aurora hue. Brand-colored type now derives from the live pick via per-scheme inks computed to 5.5:1. Measured in Firefox: 7 text elements × 2 schemes pass AA, 4 picks × 2 schemes pass for the brand ink. 96 frontend tests.
+- `registration`: register form split into two cards — identity (nombre, negocio, email, contraseña) and preferences (color, moneda, idioma) — with `Crear cuenta` and the sign-in link in one action row spanning both, vertically centered in the right column (R17). Restored `card-lift` on the top card. Verification: 88 frontend tests, `tsc`, build, `./init.sh` pass.
+- `registration`: the animated brand hairline (`.card-accent-edge` and `.flow-rule`) was rejected by the human as ugly and removed from the page and from `globals.css`; a test now guards against it creeping back. The register layout was also beautified onto the token system: a `bg-canvas/70` tray grouping both cards plus the action row, the two cards side by side above `md` and stacked below, `html/body { overflow-x: clip }`, `autoComplete` attributes, a password helper, and a 3-item promise list balancing the narrative column (R18).
 - `printer_queue`: spec prepared 2026-09-25 for per-printer universal queues: linked `printing` orders, manual non-order items, drag-grabber reorder, move between printers, complete/cancel, and automatic queue cleanup when linked orders leave `printing`; later approved for implementation.
 - `printer_queue`: spec revised 2026-09-25 to remove backend `position` and reorder endpoint. Backend/default order is `created_at ASC`; drag order is frontend-local memory per printer.
 - `printer_queue`: UI spec revised 2026-09-25 so the drawer `Cola` route opens a selected-printer queue, defaults to an active registered printer, and uses animated long queue cards with a custom 2x3-dot drag grabber.
@@ -48,8 +71,6 @@ APPROVED). Marked `done` in `feature_list.json`.
 
 ## Pending features
 
-- `create_order` (spec_ready — 2026-09-09 order category/delivery revision pending approval; delivery-cost capture uses only `embalaje` + `Precio Envio` and `print` defaults to `3d printing`; `generate_budget` remains active in-progress)
-- `registration` (no deps beyond done auth — deferred registration UI, includes currency at registration)
 - `email_notifications` (depends on `order_status`)
 - `reports` (depends on `dashboard`) — dep done, unblocked
 - `dash_enhancement` (done — reviewer APPROVED 2026-09-10; custom favicon, global feedback popups, closeable low-stock popup notifications plus persistent product/filament/Insumo low-stock visibility, table-card filters, unified Historial movement filtering, error pages/error normalization, responsive CRUD drawers, creative detail cards, full responsive pass, and Hallmark audit; 5 browser-viewport verification tasks open for manual human pass)

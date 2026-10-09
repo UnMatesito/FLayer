@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
+import bcrypt
 from jose import jwt
+from sqlalchemy import func, select
 
 from backend.config import settings
 from backend.models.otp_code import OtpCode
@@ -300,44 +302,60 @@ class TestMe:
 
 
 class TestRegister:
-    def test_register_new_user(self, client, db_session):
-        admin = User(
-            email="admin-reg@example.com",
-            name="Admin",
-            hashed_password="hash",
-        )
-        db_session.add(admin)
-        db_session.flush()
+    def test_register_new_user_creates_unverified_otp_session(self, client, db_session):
+        from backend.services.email_service import email_service
 
-        admin_token = jwt.encode(
-            {"sub": str(admin.id), "otp_verified": True},
-            settings.secret_key,
-            algorithm=settings.jwt_algorithm,
-        )
+        original = email_service.send_otp
+        mock = AsyncMock()
+        email_service.send_otp = mock
 
-        client.cookies.set("access_token", admin_token)
-        resp = client.post(
-            "/api/auth/register",
-            json={
-                "email": "newuser@example.com",
-                "name": "New User",
-                "password": "securepass123",
-            },
-        )
+        try:
+            resp = client.post(
+                "/api/auth/register",
+                json={
+                    "email": " NewUser@Example.COM ",
+                    "name": "  New User  ",
+                    "business_name": "  Maker Studio  ",
+                    "password": "securepass123",
+                    "currency": "MXN",
+                    "primary_color": "#e66b2e",
+                },
+            )
+        finally:
+            email_service.send_otp = original
+
         assert resp.status_code == 201
         data = resp.json()
-        assert data["email"] == "newuser@example.com"
-        assert data["name"] == "New User"
+        assert data["otp_required"] is True
+        assert data["user"]["email"] == "newuser@example.com"
+        assert data["user"]["name"] == "New User"
+        assert data["user"]["business_name"] == "Maker Studio"
+        assert data["user"]["currency"] == "MXN"
+        assert data["user"]["primary_color"] == "#E66B2E"
+        assert "access_token" in resp.cookies
 
-        from sqlalchemy import select
-        result = db_session.execute(
+        user = db_session.execute(
             select(User).where(User.email == "newuser@example.com")
-        )
-        user = result.scalar_one_or_none()
+        ).scalar_one_or_none()
         assert user is not None
-        assert user.name == "New User"
+        assert user.business_name == "Maker Studio"
+        assert user.currency == "MXN"
+        assert user.hashed_password != "securepass123"
+        assert bcrypt.checkpw("securepass123".encode(), user.hashed_password.encode())
 
-    def test_register_duplicate_email(self, client, db_session):
+        otp = db_session.execute(
+            select(OtpCode).where(OtpCode.user_id == user.id)
+        ).scalar_one_or_none()
+        assert otp is not None
+        mock.assert_awaited_once_with("newuser@example.com", otp.code)
+
+        payload = jwt.decode(
+            resp.cookies["access_token"], settings.secret_key, algorithms=[settings.jwt_algorithm]
+        )
+        assert payload["sub"] == str(user.id)
+        assert payload["otp_verified"] is False
+
+    def test_register_duplicate_normalized_email_does_not_mutate_or_send_email(self, client, db_session):
         existing = User(
             email="existing@example.com",
             name="Existing",
@@ -346,30 +364,174 @@ class TestRegister:
         db_session.add(existing)
         db_session.flush()
 
-        admin = User(
-            email="admin2@example.com",
-            name="Admin 2",
-            hashed_password="hash",
-        )
-        db_session.add(admin)
-        db_session.flush()
+        from backend.services.email_service import email_service
 
-        admin_token = jwt.encode(
-            {"sub": str(admin.id), "otp_verified": True},
-            settings.secret_key,
-            algorithm=settings.jwt_algorithm,
-        )
+        original = email_service.send_otp
+        mock = AsyncMock()
+        email_service.send_otp = mock
 
-        client.cookies.set("access_token", admin_token)
+        try:
+            resp = client.post(
+                "/api/auth/register",
+                json={
+                    "email": " Existing@Example.com ",
+                    "name": "Duplicate",
+                    "password": "securepass123",
+                    "currency": "ARS",
+                },
+            )
+        finally:
+            email_service.send_otp = original
+
+        assert resp.status_code == 422
+        assert resp.json()["detail"] == "Este email ya está siendo usado."
+        assert db_session.execute(select(func.count(User.id))).scalar_one() == 1
+        assert db_session.execute(select(func.count(OtpCode.id))).scalar_one() == 0
+        mock.assert_not_awaited()
+
+    def test_register_validation_errors_do_not_mutate_or_send_email(self, client, db_session):
+        from backend.services.email_service import email_service
+
+        invalid_payloads = [
+            {
+                "email": "invalid-email",
+                "name": "Valid",
+                "password": "securepass123",
+                "currency": "ARS",
+            },
+            {
+                "email": "blank-name@example.com",
+                "name": "   ",
+                "password": "securepass123",
+                "currency": "ARS",
+            },
+            {
+                "email": "short-pass@example.com",
+                "name": "Short Pass",
+                "password": "short",
+                "currency": "ARS",
+            },
+            {
+                "email": "bad-currency@example.com",
+                "name": "Bad Currency",
+                "password": "securepass123",
+                "currency": "JPY",
+            },
+            {
+                "email": "long-business@example.com",
+                "name": "Long Business",
+                "business_name": "x" * 256,
+                "password": "securepass123",
+                "currency": "ARS",
+            },
+            {
+                "email": "missing-currency@example.com",
+                "name": "Missing Currency",
+                "password": "securepass123",
+            },
+        ]
+
+        original = email_service.send_otp
+        mock = AsyncMock()
+        email_service.send_otp = mock
+
+        try:
+            for payload in invalid_payloads:
+                resp = client.post("/api/auth/register", json=payload)
+                assert resp.status_code == 422
+        finally:
+            email_service.send_otp = original
+
+        assert db_session.execute(select(func.count(User.id))).scalar_one() == 0
+        assert db_session.execute(select(func.count(OtpCode.id))).scalar_one() == 0
+        mock.assert_not_awaited()
+
+    def test_registration_otp_verify_resend_and_me_currency(self, client, db_session):
+        from backend.services.email_service import email_service
+
+        original = email_service.send_otp
+        mock = AsyncMock()
+        email_service.send_otp = mock
+
+        try:
+            resp = client.post(
+                "/api/auth/register",
+                json={
+                    "email": "otp-register@example.com",
+                    "name": "OTP Register",
+                    "password": "securepass123",
+                    "currency": "MXN",
+                },
+            )
+            assert resp.status_code == 201
+
+            user = db_session.execute(
+                select(User).where(User.email == "otp-register@example.com")
+            ).scalar_one()
+
+            assert client.get("/api/auth/me").status_code == 401
+            assert client.post("/api/auth/otp/verify", json={"code": "000000"}).status_code == 401
+            assert client.get("/api/auth/me").status_code == 401
+
+            resend = client.post("/api/auth/otp/send")
+            assert resend.status_code == 200
+            assert mock.await_count == 2
+            fresh_code = mock.await_args_list[1].args[1]
+            fresh_otp = db_session.execute(
+                select(OtpCode).where(OtpCode.user_id == user.id, OtpCode.code == fresh_code)
+            ).scalar_one()
+
+            verify = client.post("/api/auth/otp/verify", json={"code": fresh_code})
+            assert verify.status_code == 200
+            db_session.refresh(fresh_otp)
+            assert fresh_otp.used_at is not None
+
+            me = client.get("/api/auth/me")
+            assert me.status_code == 200
+            assert me.json()["email"] == "otp-register@example.com"
+            assert me.json()["currency"] == "MXN"
+
+            reused = client.post("/api/auth/otp/verify", json={"code": fresh_code})
+            assert reused.status_code == 401
+        finally:
+            email_service.send_otp = original
+
+    def test_register_rolls_back_user_when_otp_email_fails(self, client, db_session):
+        from backend.services.email_service import email_service
+
+        original = email_service.send_otp
+        email_service.send_otp = AsyncMock(side_effect=RuntimeError("mail down"))
+
+        try:
+            resp = client.post(
+                "/api/auth/register",
+                json={
+                    "email": "rollback@example.com",
+                    "name": "Rollback",
+                    "password": "securepass123",
+                    "currency": "ARS",
+                },
+            )
+        finally:
+            email_service.send_otp = original
+
+        assert resp.status_code == 500
+        assert db_session.execute(select(func.count(User.id))).scalar_one() == 0
+        assert db_session.execute(select(func.count(OtpCode.id))).scalar_one() == 0
+
+    def test_register_new_user_legacy_response_removed(self, client, db_session):
         resp = client.post(
             "/api/auth/register",
             json={
-                "email": "existing@example.com",
-                "name": "Duplicate",
-                "password": "pass123",
+                "email": "legacy@example.com",
+                "name": "New User",
+                "password": "securepass123",
+                "currency": "ARS",
             },
         )
-        assert resp.status_code == 422
+        assert resp.status_code == 201
+        data = resp.json()
+        assert set(data.keys()) == {"user", "otp_required"}
 
 
 class TestLogout:

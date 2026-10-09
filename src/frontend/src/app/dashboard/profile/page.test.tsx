@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
@@ -76,6 +76,10 @@ async function renderProfile() {
   );
 }
 
+function colorCard() {
+  return within(screen.getByLabelText('Color de acento en hexadecimal').closest('.card') as HTMLElement);
+}
+
 describe('ProfilePage favicon card', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -108,5 +112,32 @@ describe('ProfilePage favicon card', () => {
     await waitFor(() => expect(api.removeFavicon).toHaveBeenCalled());
     expect(screen.getByAltText('Logotipo actual').getAttribute('src')).toBe('/uploads/logo_user.png?v=10');
     expect(api.removeLogo).not.toHaveBeenCalled();
+  });
+
+  it('R1 picks a brand color and saves it as the new accent', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.updateProfile).mockResolvedValue(userData({ primary_color: '#8B5CF6' }));
+    await renderProfile();
+
+    const colorField = screen.getByLabelText('Color de acento en hexadecimal');
+    await user.clear(colorField);
+    await user.type(colorField, '#8b5cf6');
+    await user.click(colorCard().getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() =>
+      expect(api.updateProfile).toHaveBeenCalledWith({ primary_color: '#8B5CF6' }),
+    );
+  });
+
+  it('R1 falls back to the product default without touching the theme', async () => {
+    const user = userEvent.setup();
+    currentUser = userData({ primary_color: '#8B5CF6' });
+    vi.mocked(api.updateProfile).mockResolvedValue(userData({ primary_color: null }));
+    await renderProfile();
+
+    await user.click(screen.getByRole('button', { name: 'Usar el color por defecto' }));
+    await user.click(colorCard().getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() => expect(api.updateProfile).toHaveBeenCalledWith({ primary_color: null }));
   });
 });
