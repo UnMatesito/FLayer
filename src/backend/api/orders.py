@@ -224,7 +224,7 @@ async def create_public_order(
     )
 
     if not body.skip_client_notification:
-        await email_service.send_order_received(order, customer.email)
+        await email_service.send_order_received(order, customer.email, user)
 
     return order
 
@@ -267,7 +267,7 @@ async def create_internal_order(
     )
 
     if not body.skip_client_notification:
-        await email_service.send_order_received(order, customer.email)
+        await email_service.send_order_received(order, customer.email, current_user)
 
     return order
 

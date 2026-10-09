@@ -9,7 +9,7 @@
     { "name": "stock_management", "status": "done", "depends_on": [ "order_status" ] },
     { "name": "product_management", "status": "done", "depends_on": [ "create_order" ] },
     { "name": "arquiminis", "status": "cancelled", "depends_on": [ "product_management" ] },
-    { "name": "email_notifications", "status": "pending", "depends_on": [ "order_status" ] },
+    { "name": "email_notifications", "status": "done", "depends_on": [ "order_status" ] },
     { "name": "printer_profiles", "status": "done", "depends_on": [] },
     { "name": "printer_queue", "status": "done", "depends_on": [ "printer_profiles", "order_status" ] },
     { "name": "dashboard", "status": "done", "depends_on": [ "stock_management" ] },

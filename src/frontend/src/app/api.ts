@@ -1348,3 +1348,24 @@ export async function updateQueueItemStatus(
   if (!res.ok) throw await errorFromResponse(res, 'No se pudo actualizar la cola');
   return res.json();
 }
+
+// Order Status History types
+export interface OrderStatusHistoryEntry {
+  id: string;
+  order_id: string;
+  from_status: string;
+  to_status: string;
+  changed_by_user_id: string;
+  changed_by_name: string;
+  created_at: string;
+}
+
+export async function fetchOrderStatusHistory(orderId: string): Promise<OrderStatusHistoryEntry[]> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/history`, {
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    throw await errorFromResponse(res, 'No se pudo cargar el historial de estados');
+  }
+  return res.json();
+}

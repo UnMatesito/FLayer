@@ -15,10 +15,10 @@ from tests.factories.user_factory import UserFactory
 
 @pytest.fixture(autouse=True)
 def mock_email():
-    original = email_service.send_budget_provided
-    email_service.send_budget_provided = AsyncMock()
+    # Budget creation no longer sends emails (R5a). The budget notification
+    # is sent only on quoting -> printing status transition.
+    # This fixture is kept for backward compatibility but does nothing.
     yield
-    email_service.send_budget_provided = original
 
 
 def _auth_headers_for(user) -> dict:

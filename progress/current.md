@@ -1,6 +1,8 @@
 # Current
 
-**Feature:** none — `registration` closed this session.
+**Feature:** none — `email_notifications` closed this session.
+
+**email_notifications:** DONE — branded customer emails (order received, status change, budget notification on quoting→printing) using dashboard design system (logo, brand color, brand inks, monospace IDs, HTML+text multipart), safe no-op for missing emails, skip flag preserved, order status history recorded and displayed as card timeline in order detail. Implementation per `specs/email_notifications/tasks.md`. Verification: 264 backend tests, 97 frontend tests, tsc, build, ./init.sh pass. Marked `done` in `feature_list.json`.
 
 **registration:** DONE — public signup implemented and reviewer APPROVED
 2026-09-28 with inline verdict in `progress/impl_registration.md`. Feature
@@ -28,6 +30,22 @@ fixed with R11 entries + Vitest/Testing Library frontend tests → re-review
 APPROVED). Marked `done` in `feature_list.json`.
 
 ## Done this session
+
+- `email_notifications`: SDD initialized 2026-10-09. Created `requirements.md`, `design.md`, and `tasks.md`; moved feature to `spec_ready`; paused for human approval before implementation.
+- `email_notifications`: human approved spec 2026-10-09; moved to `in_progress` and launched implementer.
+- `email_notifications`: implementer completed backend/frontend work:
+  - Created `order_status_history` model and migration (table already existed in DB, migration stamped)
+  - Email design system with HTML templates using logo, brand color, brand inks (AA/AAA contrast), monospace order IDs
+  - Three notification events: order_received, order_status_change, budget_notification (quoting→printing only)
+  - Safe no-op for missing recipients with logging (R6)
+  - Preserved manual-order skip flag behavior (R2)
+  - Invalid transitions reject without sending emails (R4)
+  - Budget generation/revision does not send emails (R5a)
+  - Status history recorded on every status change (R7)
+  - GET /api/orders/{order_id}/history endpoint with operator names (R7)
+  - Frontend: order status history timeline cards in order detail page
+  - Updated test mocks for new email service signatures
+- Verification: 264 backend tests, 97 frontend tests, tsc, build, ./init.sh pass. Marked `done` in `feature_list.json`.
 
 - `registration`: spec prepared 2026-09-28 for public signup. Scope: change `POST /api/auth/register` to create a user with required currency, enforce normalized unique emails, send an email OTP, set an OTP-pending auth cookie, add `/register` UI with currency options/default plus a frontend-only language selector placeholder, reuse `/verify-otp`, and redirect to `/dashboard` after correct OTP verification. Marked `spec_ready`; pending human approval before implementation.
 - `registration`: human approved the public signup spec; moved to `in_progress` and launched implementer.

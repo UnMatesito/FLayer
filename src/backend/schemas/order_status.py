@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, field_validator
@@ -37,5 +38,17 @@ class StatusUpdateResponse(BaseModel):
 class OrderStatusResponse(BaseModel):
     id: UUID
     name: str
+
+    model_config = {"from_attributes": True}
+
+
+class OrderStatusHistoryEntry(BaseModel):
+    id: UUID
+    order_id: UUID
+    from_status: str
+    to_status: str
+    changed_by_user_id: UUID
+    changed_by_name: str
+    created_at: datetime
 
     model_config = {"from_attributes": True}

@@ -243,7 +243,7 @@ class TestUpdateStatus:
         )
         assert resp.status_code == 200
         email_service.send_order_status_change.assert_awaited_once_with(
-            order, "quoting", "client@example.com"
+            order, "quoting", "client@example.com", test_user
         )
 
 

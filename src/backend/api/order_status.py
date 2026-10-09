@@ -1,5 +1,5 @@
 import logging
-
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -13,9 +13,11 @@ from backend.models.customer import Customer
 from backend.models.filament import Filament
 from backend.models.order import Order
 from backend.models.order_status import OrderStatus
+from backend.models.order_status_history import OrderStatusHistory
 from backend.models.user import User
 from backend.schemas.order import OrderDetailResponse
 from backend.schemas.order_status import (
+    OrderStatusHistoryEntry,
     OrderStatusResponse,
     StatusUpdateRequest,
     StatusUpdateResponse,
@@ -79,37 +81,37 @@ async def update_order_status(
                    f"Valid targets: {', '.join(sorted(allowed)) if allowed else 'none (terminal state)'}",
         )
 
+    # Check budget gate for quoting -> printing
+    budget = None
+    if new_status == "printing" and current_status == "quoting":
+        budget_result = await db.execute(
+            select(Budget)
+            .where(
+                Budget.order_id == order_id,
+                Budget.user_id == current_user.id,
+            )
+            .order_by(Budget.version.desc())
+            .limit(1)
+        )
+        budget = budget_result.scalar_one_or_none()
+        if budget is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot start printing before generating a budget",
+            )
+
     if new_status == "printing":
         filament_id = body.filament_id or order.filament_id
         grams = body.grams or order.grams_estimated
-        budget = None
 
-        if order.status == "quoting":
-            budget_result = await db.execute(
-                select(Budget)
-                .where(
-                    Budget.order_id == order_id,
-                    Budget.user_id == current_user.id,
+        if grams is None and current_status == "quoting" and budget is not None:
+            if budget.manual_grams is not None:
+                grams = float(budget.manual_grams)
+            elif budget.filament_items:
+                grams = sum(
+                    float(item.get("grams", 0))
+                    for item in budget.filament_items
                 )
-                .order_by(Budget.version.desc())
-                .limit(1)
-            )
-            budget = budget_result.scalar_one_or_none()
-            if budget is None:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Cannot start printing before generating a budget",
-                )
-
-        if grams is None and order.status == "quoting":
-            if budget is not None:
-                if budget.manual_grams is not None:
-                    grams = float(budget.manual_grams)
-                elif budget.filament_items:
-                    grams = sum(
-                        float(item.get("grams", 0))
-                        for item in budget.filament_items
-                    )
                 if grams and not filament_id and budget.filament_items:
                     first = budget.filament_items[0]
                     pid = first.get("product_id")
@@ -188,6 +190,15 @@ async def update_order_status(
                 user_id=current_user.id,
             )
 
+    # Record status history before commit
+    history_entry = OrderStatusHistory(
+        order_id=order_id,
+        from_status=current_status,
+        to_status=new_status,
+        changed_by_user_id=current_user.id,
+    )
+    db.add(history_entry)
+
     order.status = new_status
     if new_status == "printing" and body.printer_id is not None:
         await printer_queue_service.queue_order_for_printing(
@@ -197,17 +208,73 @@ async def update_order_status(
             order=order,
         )
     await printer_queue_service.close_for_order_status(db, current_user.id, order_id, new_status)
+
     await db.commit()
     await db.refresh(order)
 
+    # Send notifications after successful commit
     result = await db.execute(
         select(Customer).where(Customer.id == order.customer_id)
     )
     customer = result.scalar_one_or_none()
     if customer:
-        await email_service.send_order_status_change(order, new_status, customer.email)
+        # Regular status change email
+        await email_service.send_order_status_change(order, new_status, customer.email, current_user)
+
+        # Budget notification on quoting -> printing transition
+        if current_status == "quoting" and new_status == "printing":
+            budget_result = await db.execute(
+                select(Budget)
+                .where(
+                    Budget.order_id == order_id,
+                    Budget.user_id == current_user.id,
+                )
+                .order_by(Budget.version.desc())
+                .limit(1)
+            )
+            latest_budget = budget_result.scalar_one_or_none()
+            if latest_budget:
+                await email_service.send_budget_notification(order, latest_budget, customer.email, current_user)
 
     return order
+
+
+@router.get("/api/orders/{order_id}/history", response_model=list[OrderStatusHistoryEntry])
+async def get_order_status_history(
+    order_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[OrderStatusHistoryEntry]:
+    # Verify order belongs to user
+    result = await db.execute(
+        select(Order).where(Order.id == order_id, Order.user_id == current_user.id)
+    )
+    order = result.scalar_one_or_none()
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+
+    # Fetch history with operator names
+    result = await db.execute(
+        select(OrderStatusHistory, User.name)
+        .join(User, OrderStatusHistory.changed_by_user_id == User.id)
+        .where(OrderStatusHistory.order_id == order_id)
+        .order_by(OrderStatusHistory.created_at.asc())
+    )
+    rows = result.all()
+
+    history = []
+    for entry, operator_name in rows:
+        history.append(OrderStatusHistoryEntry(
+            id=entry.id,
+            order_id=entry.order_id,
+            from_status=entry.from_status,
+            to_status=entry.to_status,
+            changed_by_user_id=entry.changed_by_user_id,
+            changed_by_name=operator_name or "Usuario desconocido",
+            created_at=entry.created_at,
+        ))
+
+    return history
 
 
 @router.get("/api/order-statuses", response_model=list[OrderStatusResponse])

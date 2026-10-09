@@ -4,6 +4,7 @@ from backend.models.customer import Customer
 from backend.models.filament import Filament
 from backend.models.order import Order, OrderNote
 from backend.models.order_status import OrderStatus
+from backend.models.order_status_history import OrderStatusHistory
 from backend.models.otp_code import OtpCode
 from backend.models.printer import Printer, PrinterMaintenance
 from backend.models.printer_queue import PrinterQueueItem
@@ -16,6 +17,6 @@ from backend.models.user import User
 
 __all__ = [
     "Budget", "BudgetParameters", "Customer", "Filament", "FixedProduct", "Order", "OrderNote",
-    "OrderStatus", "OtpCode", "Printer", "PrinterMaintenance", "PrinterQueueItem", "ProductStockMovement",
+    "OrderStatus", "OrderStatusHistory", "OtpCode", "Printer", "PrinterMaintenance", "PrinterQueueItem", "ProductStockMovement",
     "StockMovement", "StoreToken", "Supply", "User",
 ]

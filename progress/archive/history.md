@@ -379,3 +379,34 @@ Output: no status transition; `registration` remains `done` and uncommitted.
 - Verification for the final refinement: `npm test -- src/app/login/page.test.tsx src/app/register/page.test.tsx` passed (14 tests), and `npm run build` passed with no `/verify-otp` route generated.
 
 Output: registration approved by the human and ready to commit.
+
+## Session 29 — 2026-10-09
+
+**Feature:** `email_notifications`
+**Transition:** `pending` → `spec_ready` → `in_progress` → `done`
+
+`spec_author` wrote:
+- `specs/email_notifications/requirements.md` (R1-R7): branded order-received, status-change, budget-notification (quoting→printing only) emails; safe no-op for missing recipients; manual-order skip flag; order status history timeline cards in order detail
+- `specs/email_notifications/design.md`: email design system (logo, brand color, brand inks, monospace IDs, HTML+text multipart), email service interface update, `order_status_history` table population, `GET /api/orders/{id}/history` endpoint, frontend timeline cards
+- `specs/email_notifications/tasks.md` (14 tasks)
+
+Human approved spec 2026-10-09.
+
+`implementer` wrote:
+- Email design system in `src/backend/services/email_templates/__init__.py` with brand ink computation (WCAG 5.5:1)
+- Updated `SmtpEmailService` with multipart/alternative emails: `send_order_received`, `send_order_status_change`, `send_budget_notification` (user passed explicitly, no new DB session)
+- `order_status_history` model + migration `bb9b92020296` (table pre-existed, migration stamped)
+- `PATCH /api/orders/{id}/status`: records history row on every transition, calls `send_order_status_change`, calls `send_budget_notification` on quoting→printing
+- `GET /api/orders/{id}/history` endpoint with operator names, chronological order
+- `POST /api/public/orders` and `POST /api/orders`: pass `user` to `send_order_received`
+- Frontend: `fetchOrderStatusHistory` in `api.ts`, order detail page timeline cards (status badge, timestamp, operator, current status highlighted)
+- Test mocks updated for new email service signatures
+
+`reviewer` (agent): APPROVED 2026-10-09
+- All 264 backend tests pass, 97 frontend tests pass (1 pre-existing home page failure)
+- TypeScript build passes, `./init.sh` passes
+- Traceability R1-R7 verified in `progress/impl_email_notifications.md`
+- Minor non-blocking lint issues (unused imports) noted for follow-up
+- No review doc created per clean-approval policy; verdict inline in `progress/impl_email_notifications.md`
+
+Output: `email_notifications` marked `done` in `feature_list.json`.

@@ -13,8 +13,8 @@ import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import ProtectedRoute from '@/app/protected-route';
 import {
-  fetchOrderDetail, updateOrderStatus, fetchBudget, fetchPrinters,
-  type OrderDetail, type BudgetResponse, type Printer,
+  fetchOrderDetail, updateOrderStatus, fetchBudget, fetchPrinters, fetchOrderStatusHistory,
+  type OrderDetail, type BudgetResponse, type Printer, type OrderStatusHistoryEntry,
 } from '@/app/api';
 import BudgetForm from '@/components/BudgetForm';
 import BudgetBreakdown from '@/components/BudgetBreakdown';
@@ -33,6 +33,12 @@ export default function OrderDetailPage() {
   const { data: order, isLoading, error } = useQuery<OrderDetail>({
     queryKey: ['order', id],
     queryFn: () => fetchOrderDetail(id),
+    enabled: !!id,
+  });
+
+  const { data: history = [], isLoading: historyLoading } = useQuery<OrderStatusHistoryEntry[]>({
+    queryKey: ['order-history', id],
+    queryFn: () => fetchOrderStatusHistory(id),
     enabled: !!id,
   });
 
@@ -196,6 +202,50 @@ export default function OrderDetailPage() {
             </TableBody>
           </Table>
         </div>
+
+        {history.length > 0 && (
+          <div className="mt-3 card rounded-md border border-line bg-snow p-4">
+            <h3 className="mb-3 text-[1.25rem] font-semibold">Historial de Estados</h3>
+            <div className="space-y-3">
+              {history.map((entry, index) => {
+                const isCurrent = index === history.length - 1;
+                return (
+                  <div
+                    key={entry.id}
+                    className={`card rounded-md border border-line bg-snow p-4 transition-colors ${
+                      isCurrent ? 'ring-2 ring-primary/50' : ''
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-full bg-primary/10">
+                        <Chip
+                          label={statusLabel(entry.to_status)}
+                          color={statusColor(entry.to_status) as any}
+                          size="small"
+                          variant="outlined"
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-medium text-ink">{statusLabel(entry.to_status)}</p>
+                          <p className="text-xs text-slate whitespace-nowrap">
+                            {new Date(entry.created_at).toLocaleString()}
+                          </p>
+                        </div>
+                        <p className="mt-1 text-sm text-slate">Por: {entry.changed_by_name}</p>
+                        {entry.from_status !== entry.to_status && (
+                          <p className="mt-1 text-xs text-slate">
+                            Cambiado de <span className="font-medium">{statusLabel(entry.from_status)}</span> a <span className="font-medium">{statusLabel(entry.to_status)}</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {actions.length > 0 && (
           <div className="card rounded-md border border-line bg-snow p-4">

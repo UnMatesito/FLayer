@@ -1,7 +1,7 @@
 # Project State
 
-**Current feature:** none — `registration` done
-**Status:** `registration` `done`; reviewer APPROVED 2026-09-28
+**Current feature:** none — `email_notifications` done
+**Status:** `email_notifications` `done`; ready for review
 **Next:** pick a pending feature from `feature_list.json`
 
 ## Architecture
@@ -18,6 +18,7 @@ FastAPI + Next.js 16 + PostgreSQL (Docker) + MUI v7. SDD workflow (spec → code
 
 ## Relevant files
 
+- `specs/email_notifications/{requirements,design,tasks}.md`
 - `progress/review_printer_queue.md`
 - `progress/impl_printer_queue.md`
 - `progress/impl_registration.md`
@@ -32,4 +33,4 @@ None.
 
 ## Next
 
-Choose the next feature from `feature_list.json`.
+Human reviews `specs/email_notifications/{requirements,design,tasks}.md` and replies `approved` or requests changes.
