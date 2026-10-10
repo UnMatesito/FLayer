@@ -314,6 +314,12 @@ def _compute_budget_totals(budget) -> dict:
             for item in (budget.filament_items or [])
         )
 
+    # Total grams from filament items
+    total_grams = sum(
+        Decimal(str(item.get("grams", 0)))
+        for item in (budget.filament_items or [])
+    )
+
     # Time in hours
     hours = int(budget.hours or 0)
     minutes = int(budget.minutes or 0)
@@ -335,10 +341,21 @@ def _compute_budget_totals(budget) -> dict:
     # Calculate costs
     electricity_cost = time_hours * (power_watts / Decimal("1000")) * electricity_price_kwh
     amortization_cost = time_hours * (spare_parts_cost / lifespan_hours) if lifespan_hours > 0 else Decimal("0")
-    subtotal = filament_total + electricity_cost + amortization_cost
+    
+    # Fixed costs = amortization + electricity
+    fixed_costs = amortization_cost + electricity_cost
+    
+    # Price of printed piece = filament + fixed costs (before error margin)
+    printed_piece_price = filament_total + fixed_costs
+    
+    subtotal = filament_total + fixed_costs
     subtotal_with_error = subtotal * (Decimal("1") + error_margin_percent / Decimal("100"))
     post_processing_total = assembly_cost + sanding_cost + painting_cost
-    total_before_margin = subtotal_with_error + extra_costs + post_processing_total
+    
+    # Extra costs = extra_costs + post_processing
+    extra_costs_total = extra_costs + post_processing_total
+    
+    total_before_margin = subtotal_with_error + extra_costs_total
 
     # Margin multiplier
     margin_multiplier = Decimal(str(budget.margin_multiplier or 1))
@@ -351,9 +368,13 @@ def _compute_budget_totals(budget) -> dict:
         "filament_total": float(round(filament_total, 2)),
         "electricity_cost": float(round(electricity_cost, 2)),
         "amortization_cost": float(round(amortization_cost, 2)),
+        "fixed_costs": float(round(fixed_costs, 2)),
+        "printed_piece_price": float(round(printed_piece_price, 2)),
         "subtotal": float(round(subtotal, 2)),
         "subtotal_with_error": float(round(subtotal_with_error, 2)),
         "post_processing_total": float(round(post_processing_total, 2)),
+        "extra_costs": float(round(extra_costs, 2)),
+        "extra_costs_total": float(round(extra_costs_total, 2)),
         "total_before_margin": float(round(total_before_margin, 2)),
         "final_price": float(round(final_price, 2)),
         "assembly_cost": float(round(assembly_cost, 2)),
@@ -361,6 +382,8 @@ def _compute_budget_totals(budget) -> dict:
         "painting_cost": float(round(painting_cost, 2)),
         "margin_multiplier": float(margin_multiplier),
         "error_margin_percent": float(error_margin_percent),
+        "total_grams": float(round(total_grams, 2)),
+        "total_hours": float(round(time_hours, 2)),
     }
 
 
@@ -376,41 +399,22 @@ def render_budget_breakdown_html(
     totals = _compute_budget_totals(budget)
 
     filament_total = totals["filament_total"]
-    electricity_cost = totals["electricity_cost"]
-    amortization_cost = totals["amortization_cost"]
-    subtotal = totals["subtotal"]
-    subtotal_with_error = totals["subtotal_with_error"]
-    post_processing_total = totals["post_processing_total"]
-    total_before_margin = totals["total_before_margin"]
+    fixed_costs = totals["fixed_costs"]
+    printed_piece_price = totals["printed_piece_price"]
+    extra_costs_total = totals["extra_costs_total"]
     final_price = totals["final_price"]
-    assembly_cost = totals["assembly_cost"]
-    sanding_cost = totals["sanding_cost"]
-    painting_cost = totals["painting_cost"]
     margin_multiplier = totals["margin_multiplier"]
+    total_grams = totals["total_grams"]
+    total_hours = totals["total_hours"]
     error_margin_percent = totals["error_margin_percent"]
 
     rows = [
-        ("Costo de filamento", format_currency(filament_total, currency)),
-        ("Costo de electricidad", format_currency(electricity_cost, currency)),
-        ("Costo de amortización", format_currency(amortization_cost, currency)),
-        ("Subtotal", format_currency(subtotal, currency)),
-        (f"Subtotal + margen de error ({error_margin_percent:.1f}%)", format_currency(subtotal_with_error, currency)),
+        ("Costos Fijos", format_currency(fixed_costs, currency)),
+        ("Peso del pedido", f"{total_grams:.0f} g"),
+        ("Precio de la pieza impresa", format_currency(printed_piece_price, currency)),
+        ("Costos Extra", format_currency(extra_costs_total, currency)),
+        (f"<strong>Costo Final</strong> ({margin_multiplier:.1f}x)", f"<strong>{format_currency(final_price, currency)}</strong>"),
     ]
-
-    if post_processing_total > 0:
-        pp_rows = [
-            ("  ├─ Montaje", format_currency(assembly_cost, currency)),
-            ("  ├─ Lijado", format_currency(sanding_cost, currency)),
-            ("  ├─ Pintado", format_currency(painting_cost, currency)),
-            ("<strong>Total post-procesado</strong>", f"<strong>{format_currency(post_processing_total, currency)}</strong>"),
-        ]
-        for label, value in pp_rows:
-            rows.append((label, value))
-
-    rows.extend([
-        ("Total antes de margen", format_currency(total_before_margin, currency)),
-        (f"<strong>Precio final</strong> ({margin_multiplier:.1f}x)", f"<strong>{format_currency(final_price, currency)}</strong>"),
-    ])
 
     # Card-style breakdown table
     html_parts = [
