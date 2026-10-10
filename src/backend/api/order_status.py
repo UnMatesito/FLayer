@@ -218,11 +218,8 @@ async def update_order_status(
     )
     customer = result.scalar_one_or_none()
     if customer:
-        # Regular status change email
-        await email_service.send_order_status_change(order, new_status, customer.email, current_user)
-
-        # Budget notification on quoting -> printing transition
         if current_status == "quoting" and new_status == "printing":
+            # Combined status change + budget email for quoting → printing
             budget_result = await db.execute(
                 select(Budget)
                 .where(
@@ -234,7 +231,13 @@ async def update_order_status(
             )
             latest_budget = budget_result.scalar_one_or_none()
             if latest_budget:
-                await email_service.send_budget_notification(order, latest_budget, customer.email, current_user)
+                await email_service.send_status_change_with_budget(order, new_status, latest_budget, customer.email, current_user)
+            else:
+                # Fallback: just status change email if no budget found (shouldn't happen due to budget gate)
+                await email_service.send_order_status_change(order, new_status, customer.email, current_user)
+        else:
+            # Regular status change email for all other transitions
+            await email_service.send_order_status_change(order, new_status, customer.email, current_user)
 
     return order
 

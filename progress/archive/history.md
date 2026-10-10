@@ -410,3 +410,37 @@ Human approved spec 2026-10-09.
 - No review doc created per clean-approval policy; verdict inline in `progress/impl_email_notifications.md`
 
 Output: `email_notifications` marked `done` in `feature_list.json`.
+
+## Session 29 (updated) — 2026-10-09
+
+**Feature:** `email_notifications`
+**Transition:** `pending` → `spec_ready` → `in_progress` → `done`
+
+`spec_author` wrote:
+- `specs/email_notifications/requirements.md` (R1-R9): branded order-received (print + product variants), status-change, combined status+budget notification (quoting→printing only) emails; safe no-op for missing recipients; manual-order skip flag; order status history timeline cards; work type display names; product order product cards
+- `specs/email_notifications/design.md`: email design system (business logo from storage_service with cache-busting fallback to Flayer isotype, brand color, brand inks per-scheme for AA/AAA contrast, monospace IDs, HTML+text multipart following Mailmunch best practices), combined status+budget email, `order_status_history` table population, `GET /api/orders/{id}/history` endpoint, frontend timeline cards, work type display names, product order cards
+- `specs/email_notifications/tasks.md` (17 tasks)
+
+Human approved spec 2026-10-09.
+
+`implementer` wrote:
+- Email design system in `src/backend/services/email_templates/__init__.py` with brand ink computation (WCAG 5.5:1) and Mailmunch best practices (600px max width, single column, generous white space, card-based sections, clear hierarchy, strategic CTA, professional footer with unsubscribe)
+- Budget totals computed from raw data in `_compute_budget_totals()` (filament, electricity, amortization, subtotal, error margin, post-processing, margin multiplier)
+- Product cards renderer with images, quantities, unit prices, line totals, grand total
+- Work type display name mapping: `impresion_3d` → "Impresión 3D", `diseno_3d` → "Diseño 3D", `product` → "Producto"
+- Updated `SmtpEmailService` with multipart/alternative emails: `send_order_received` (print + product variants), `send_order_status_change`, `send_status_change_with_budget` (combined for quoting→printing)
+- `order_status_history` model + migration `bb9b92020296` (table pre-existed, migration stamped)
+- `PATCH /api/orders/{id}/status`: records history row on every transition, calls `send_order_status_change`, calls `send_status_change_with_budget` on quoting→printing
+- `GET /api/orders/{id}/history` endpoint with operator names, chronological order
+- `POST /api/public/orders` and `POST /api/orders`: pass `user` to `send_order_received`
+- Frontend: `fetchOrderStatusHistory` in `api.ts`, order detail page timeline cards (status badge, timestamp, operator, current status highlighted with ring)
+- Test mocks updated for new email service signatures
+- Business logo from `user.logo_path` via `storage_service.get_file_url()` with cache-busting, fallback to Flayer isotype
+
+`reviewer` (agent): APPROVED 2026-10-09 (updated)
+- All 265 backend tests pass, 97 frontend tests pass (1 pre-existing home page failure)
+- TypeScript build passes, `./init.sh` passes
+- Traceability R1-R9 verified in `progress/impl_email_notifications.md`
+- No review doc created per clean-approval policy; verdict inline in `progress/impl_email_notifications.md`
+
+Output: `email_notifications` marked `done` in `feature_list.json`.

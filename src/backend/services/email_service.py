@@ -8,7 +8,14 @@ from backend.config import settings
 from backend.models.budget import Budget
 from backend.models.order import Order
 from backend.models.user import User
-from backend.services.email_templates import render_email_template
+from backend.services.email_templates import (
+    render_email_template,
+    render_budget_breakdown_html,
+    render_product_cards_html,
+    work_type_display_name,
+    format_currency,
+    brand_ink_light,
+)
 from backend.services.storage_service import get_file_url
 
 
@@ -26,7 +33,7 @@ class EmailService(ABC):
         ...
 
     @abstractmethod
-    async def send_budget_notification(self, order: Order, budget: Budget, to: str, user: User) -> None:
+    async def send_status_change_with_budget(self, order: Order, new_status: str, budget: Budget, to: str, user: User) -> None:
         ...
 
 
@@ -66,6 +73,39 @@ class SmtpEmailService(EmailService):
         brand_color = user.primary_color or "#E66B2E"
         business_name = user.business_name or "Flayer"
         logo_url = self._get_logo_url(user)
+        currency = getattr(order, 'currency', 'ARS') or 'ARS'
+
+        # Determine order type and render appropriate content
+        if order.order_category == 'product':
+            # Product order: render product cards
+            line_items = []
+            if order.line_items:
+                for item in order.line_items:
+                    line_items.append({
+                        "name": item.get("name", "Producto"),
+                        "quantity": item.get("quantity", 1),
+                        "unit_price": item.get("unit_price", 0),
+                        "image_url": item.get("image_url"),
+                    })
+            extra_content = render_product_cards_html(
+                brand_color=brand_color,
+                ink_color=brand_ink_light(brand_color),
+                line_items=line_items,
+                currency=currency,
+            )
+            work_type_label = "Productos"
+            message = f"Tu pedido de productos ha sido recibido y está siendo procesado."
+        else:
+            # Print order: show work type and services
+            work_type_label = work_type_display_name(order.work_type)
+            services = []
+            if order.needs_3d_printing:
+                services.append("Impresión 3D")
+            if order.needs_3d_modelling:
+                services.append("Diseño 3D")
+            services_text = ", ".join(services) if services else "Por definir"
+            message = f"Tu pedido de <strong>{work_type_label}</strong> ha sido recibido y está siendo revisado.<br>Servicios: {services_text}"
+            extra_content = None
 
         html_body, text_body = render_email_template(
             brand_color=brand_color,
@@ -73,9 +113,11 @@ class SmtpEmailService(EmailService):
             logo_url=logo_url,
             title="Recibimos tu pedido",
             order_id=str(order.id),
-            message=f"Tu pedido ha sido recibido y está siendo revisado.\nTipo de trabajo: {order.work_type}",
+            message=message,
             next_step="Te contactaremos pronto para confirmar los detalles.",
             footer_text=f"— {business_name}",
+            extra_content=extra_content,
+            preheader=f"Pedido {order.id} recibido — {business_name}",
         )
 
         self._safe_send(to, f"Pedido {order.id} recibido", html_body, text_body)
@@ -129,31 +171,63 @@ class SmtpEmailService(EmailService):
             message=message,
             next_step=None,
             footer_text=f"— {business_name}",
+            extra_content=None,
+            preheader=f"Pedido {order.id}: {label} — {business_name}",
         )
 
         self._safe_send(to, f"Pedido {order.id} — {label}", html_body, text_body)
 
-    async def send_budget_notification(self, order: Order, budget: Budget, to: str, user: User) -> None:
+    async def send_status_change_with_budget(self, order: Order, new_status: str, budget: Budget, to: str, user: User) -> None:
+        """Send combined status change + budget breakdown email for quoting → printing transition."""
         brand_color = user.primary_color or "#E66B2E"
         business_name = user.business_name or "Flayer"
         logo_url = self._get_logo_url(user)
-
-        # Format price with currency
         currency = getattr(order, 'currency', 'ARS') or 'ARS'
-        price_str = f"{budget.final_price:,.2f} {currency}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+        status_labels = {
+            "printing": "En impresión",
+        }
+        status_messages = {
+            "printing": "Tu pedido ya está en producción.",
+        }
+
+        label = status_labels.get(new_status, new_status)
+        message = status_messages.get(new_status, f"El estado de tu pedido cambió a {label}.")
+
+        # Render budget breakdown (customer-facing totals only)
+        budget_html = render_budget_breakdown_html(
+            brand_color=brand_color,
+            ink_color=brand_ink_light(brand_color),
+            budget=budget,
+            currency=currency,
+            order_category=order.order_category,
+        )
+
+        # Combine status message + budget breakdown
+        extra_content = f"""
+        <p style="margin: 0 0 16px; font-size: 16px; color: {brand_ink_light(brand_color)}; line-height: 1.6;">
+            {message}
+        </p>
+        {budget_html}
+        <p style="margin: 24px 0 0; padding: 16px; background-color: {brand_color}15; border-radius: 8px; border: 1px solid {brand_color}40; font-size: 14px; color: {brand_color}; font-weight: 500;">
+            Tu pedido ya está en cola de impresión. Te notificaremos cuando esté listo.
+        </p>
+        """
 
         html_body, text_body = render_email_template(
             brand_color=brand_color,
             business_name=business_name,
             logo_url=logo_url,
-            title="Tu presupuesto está listo",
+            title=f"Actualización de tu pedido: {label} + Presupuesto",
             order_id=str(order.id),
-            message="Tu presupuesto ha sido aprobado y el pedido pasa a producción.",
-            next_step=f"Precio final: {price_str}. Tu pedido ya está en cola de impresión.",
+            message=f"El estado de tu pedido cambió a <strong>{label}</strong> y el presupuesto está listo.",
+            next_step=None,
             footer_text=f"— {business_name}",
+            extra_content=extra_content,
+            preheader=f"Pedido {order.id}: {label} + Presupuesto — {business_name}",
         )
 
-        self._safe_send(to, f"Presupuesto para pedido {order.id}", html_body, text_body)
+        self._safe_send(to, f"Pedido {order.id} — {label} + Presupuesto", html_body, text_body)
 
 
 email_service: EmailService = SmtpEmailService()

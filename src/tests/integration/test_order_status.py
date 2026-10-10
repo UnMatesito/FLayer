@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from backend.models.order import Order
+from backend.models.budget import Budget
 from backend.services.email_service import email_service
 from tests.factories.customer_factory import CustomerFactory
 from tests.factories.budget_factory import BudgetFactory
@@ -12,10 +13,13 @@ from tests.factories.order_factory import OrderFactory
 
 @pytest.fixture(autouse=True)
 def mock_email():
-    original = email_service.send_order_status_change
+    original_status = email_service.send_order_status_change
+    original_combined = email_service.send_status_change_with_budget
     email_service.send_order_status_change = AsyncMock()
+    email_service.send_status_change_with_budget = AsyncMock()
     yield
-    email_service.send_order_status_change = original
+    email_service.send_order_status_change = original_status
+    email_service.send_status_change_with_budget = original_combined
 
 
 class TestOrderDetail:
@@ -235,6 +239,7 @@ class TestUpdateStatus:
         )
 
         email_service.send_order_status_change = AsyncMock()
+        email_service.send_status_change_with_budget = AsyncMock()
 
         resp = client.patch(
             f"/api/orders/{order.id}/status",
@@ -245,6 +250,37 @@ class TestUpdateStatus:
         email_service.send_order_status_change.assert_awaited_once_with(
             order, "quoting", "client@example.com", test_user
         )
+        email_service.send_status_change_with_budget.assert_not_called()
+
+    def test_quoting_to_printing_sends_combined_email(
+        self, client, db_session, auth_headers, test_user
+    ):
+        customer = CustomerFactory.create(
+            session=db_session, user_id=test_user.id, email="client@example.com"
+        )
+        order = OrderFactory.create(
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+        )
+        BudgetFactory.create(session=db_session, user_id=test_user.id, order_id=order.id)
+
+        email_service.send_order_status_change = AsyncMock()
+        email_service.send_status_change_with_budget = AsyncMock()
+
+        resp = client.patch(
+            f"/api/orders/{order.id}/status",
+            json={"status": "printing"},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200
+        email_service.send_order_status_change.assert_not_called()
+        email_service.send_status_change_with_budget.assert_awaited_once()
+        # Verify the arguments
+        call_args = email_service.send_status_change_with_budget.call_args
+        assert call_args[0][0] == order  # order
+        assert call_args[0][1] == "printing"  # new_status
+        assert isinstance(call_args[0][2], Budget)  # budget
+        assert call_args[0][3] == "client@example.com"  # to
+        assert call_args[0][4] == test_user  # user
 
 
 class TestListOrderStatuses:
