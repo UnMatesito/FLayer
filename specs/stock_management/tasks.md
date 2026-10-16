@@ -62,6 +62,7 @@
 
 - [x] Create `/dashboard/stock/filaments` page with filament table (color swatch, name, type, weight, price, low stock indicator) (R2, R9)
 - [x] Add "Add Filament" dialog/modal (R1)
+- [x] Default the Add Filament price per kg from the operator currency (`FILAMENT_DEFAULT_PRICE_PER_KG`, currency shown in the label) (R1)
 - [x] Create `/dashboard/stock/filaments/[id]` detail page with info + movement history (R2, R8)
 - [x] Add "Adjust Weight" action on filament detail (R3)
 - [x] Add "Archive" action on filament row (R12)
@@ -119,6 +120,7 @@
 
 ### Frontend
 
+- [x] `page.test.tsx` — Add Filament price per kg defaults to the operator currency (25 USD / 19000 ARS) and is sent on create (R1)
 - [ ] `test_filament_page_renders_list` (R2)
 - [ ] `test_stock_menu_navigation` (R2, R5, R8)
 - [ ] `test_low_stock_warning_indicator` (R9)

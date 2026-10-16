@@ -14,6 +14,29 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
 }));
 
+const authState = vi.hoisted(() => ({ currency: 'USD' }));
+
+vi.mock('@/app/auth-context', () => ({
+  useAuth: () => ({
+    user: {
+      id: 'u1',
+      email: 'op@example.com',
+      name: 'Operador',
+      business_name: 'Taller',
+      primary_color: null,
+      logo_url: null,
+      favicon_url: null,
+      currency: authState.currency,
+    },
+    loading: false,
+    login: vi.fn(),
+    register: vi.fn(),
+    verifyOtp: vi.fn(),
+    logout: vi.fn(),
+    refreshUser: vi.fn(),
+  }),
+}));
+
 vi.mock('@/app/api', async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return {
@@ -41,6 +64,7 @@ async function renderFilamentsPage() {
 describe('FilamentsPage add drawer color selection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authState.currency = 'USD';
     vi.mocked(api.fetchFilaments).mockResolvedValue([] as Filament[]);
   });
 
@@ -78,5 +102,35 @@ describe('FilamentsPage add drawer color selection', () => {
     await user.click(screen.getByRole('button', { name: 'Ajustar el tono exacto' }));
     expect(document.querySelector('.rcp-saturation')).not.toBeNull();
     expect(document.querySelector('.rcp-hue')).not.toBeNull();
+  });
+
+  it('R1 defaults the price per kg to the operator currency and sends it', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createFilament).mockResolvedValue({} as Filament);
+    await renderFilamentsPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Agregar Filamento' }));
+
+    const priceField = screen.getByRole('spinbutton', { name: 'Precio por kg (US$)' }) as HTMLInputElement;
+    expect(priceField.value).toBe('25');
+
+    await user.type(screen.getByRole('textbox', { name: 'Nombre de color' }), 'Rojo');
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() =>
+      expect(api.createFilament).toHaveBeenCalledWith(
+        expect.objectContaining({ color_name: 'Rojo', price_per_kg: 25 }),
+      ),
+    );
+  });
+
+  it('R1 defaults the price per kg to the ARS amount for ARS operators', async () => {
+    const user = userEvent.setup();
+    authState.currency = 'ARS';
+    await renderFilamentsPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Agregar Filamento' }));
+
+    expect((screen.getByRole('spinbutton', { name: 'Precio por kg ($)' }) as HTMLInputElement).value).toBe('19000');
   });
 });

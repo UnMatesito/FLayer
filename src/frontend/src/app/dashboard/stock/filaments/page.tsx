@@ -17,9 +17,10 @@ import type { SxProps, Theme } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  fetchFilaments, createFilament, updateFilament,
-  type Filament, type FilamentCreate, type FilamentSettings,
+  fetchFilaments, createFilament, updateFilament, currencySymbol, FILAMENT_DEFAULT_PRICE_PER_KG,
+  type Filament, type FilamentCreate, type FilamentSettings, type Currency,
 } from '@/app/api';
+import { useAuth } from '@/app/auth-context';
 import { FilamentIcon } from '@/components/FilamentIcon';
 import BrandColorPicker from '@/components/BrandColorPicker';
 import Pagination, { usePagination } from '@/components/Pagination';
@@ -46,15 +47,26 @@ const DEFAULT_SETTINGS: FilamentSettings = {
   plate_temperature: 65,
 };
 
+const emptyFilamentForm = (currency: Currency): FilamentCreate => ({
+  color_name: '', color_hex: '#000000', brand: '', filament_type: 'PLA',
+  weight_grams: 1000, price_per_kg: FILAMENT_DEFAULT_PRICE_PER_KG[currency],
+  min_stock_warning_grams: 200, settings: { ...DEFAULT_SETTINGS },
+});
+
 function AddFilamentDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const feedback = useDashboardFeedback();
-  const [form, setForm] = useState<FilamentCreate>({
-    color_name: '', color_hex: '#000000', brand: '', filament_type: 'PLA',
-    weight_grams: 1000, price_per_kg: 19000, min_stock_warning_grams: 200,
-    settings: { ...DEFAULT_SETTINGS },
-  });
+  const { user } = useAuth();
+  const currency = user?.currency ?? 'ARS';
+  const [form, setForm] = useState<FilamentCreate>(() => emptyFilamentForm(currency));
+  const [priceTouched, setPriceTouched] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(true);
+
+  useEffect(() => {
+    if (!priceTouched) {
+      setForm((current) => ({ ...current, price_per_kg: FILAMENT_DEFAULT_PRICE_PER_KG[currency] }));
+    }
+  }, [currency, priceTouched]);
 
   const setSetting = (key: keyof FilamentSettings, value: number | undefined) => {
     setForm({ ...form, settings: { ...form.settings, [key]: value } as FilamentSettings });
@@ -66,7 +78,8 @@ function AddFilamentDrawer({ open, onClose }: { open: boolean; onClose: () => vo
       queryClient.invalidateQueries({ queryKey: ['filaments'] });
       queryClient.invalidateQueries({ queryKey: ['low-stock'] });
       onClose();
-      setForm({ color_name: '', color_hex: '#000000', brand: '', filament_type: 'PLA', weight_grams: 1000, price_per_kg: 25, min_stock_warning_grams: 200, settings: { ...DEFAULT_SETTINGS } });
+      setForm(emptyFilamentForm(currency));
+      setPriceTouched(false);
       feedback.success('Filamento guardado');
     },
     onError: (err: unknown) => feedback.error(normalizeApiError(err, 'No se pudo crear el filamento')),
@@ -95,7 +108,16 @@ function AddFilamentDrawer({ open, onClose }: { open: boolean; onClose: () => vo
             </Select>
           </FormControl>
           <TextField label="Peso (gramos)" type="number" value={form.weight_grams} onChange={(e) => setForm({ ...form, weight_grams: Number(e.target.value) })} fullWidth />
-          <TextField label="Precio por kg" type="number" value={form.price_per_kg} onChange={(e) => setForm({ ...form, price_per_kg: Number(e.target.value) })} fullWidth />
+          <TextField
+            label={`Precio por kg (${currencySymbol(currency)})`}
+            type="number"
+            value={form.price_per_kg}
+            onChange={(e) => {
+              setPriceTouched(true);
+              setForm({ ...form, price_per_kg: Number(e.target.value) });
+            }}
+            fullWidth
+          />
           <TextField label="Stock mínimo (gramos)" type="number" value={form.min_stock_warning_grams} onChange={(e) => setForm({ ...form, min_stock_warning_grams: Number(e.target.value) })} fullWidth />
 
           <Button

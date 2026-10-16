@@ -9,6 +9,7 @@ THEN a new `filaments` record is created
 AND the filament appears in the filament list
 AND a duplicate with the same color name, brand and type is rejected with 409
 AND the same color name and brand is allowed when the type differs
+AND the suggested price per kg matches the operator's currency (19000 for ARS, 25 for USD)
 
 ## R2. List filaments
 

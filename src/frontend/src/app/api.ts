@@ -288,6 +288,15 @@ export const MACHINE_DEFAULT_FALLBACKS: Record<Currency, { lifespan_hours: numbe
   MXN: { lifespan_hours: 5000, spare_parts_cost: 8000 },
 };
 
+export const FILAMENT_DEFAULT_PRICE_PER_KG: Record<Currency, number> = {
+  ARS: 19000,
+  USD: 25,
+  EUR: 25,
+  BRL: 130,
+  GBP: 20,
+  MXN: 450,
+};
+
 export interface User {
   id: string;
   email: string;
