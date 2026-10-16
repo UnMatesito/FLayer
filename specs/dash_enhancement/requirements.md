@@ -21,11 +21,14 @@ R1. GIVEN a browser tab pointing at the app
     AND the root layout metadata references `/logo.svg` in `icons`
 
 R2. GIVEN the authenticated user payload is returned by the backend
-    WHEN the user has a stored favicon file
-    THEN the payload includes `favicon_url` as a dedicated field separate from
-    `logo_url`
-    AND `favicon_url` is generated with backend storage mtime cache-busting
-    equivalent to `storage_service.get_file_url(path, cache_bust=True)`
+     WHEN the user has a stored favicon file
+     THEN the payload includes `favicon_url` as a dedicated field separate from
+     `logo_url`
+     AND `favicon_url` is generated with backend storage mtime cache-busting
+     equivalent to `storage_service.get_file_url(path, cache_bust=True)`
+     AND a stored path whose file no longer exists on disk resolves to null
+     instead of failing the payload
+
 
 R3. GIVEN an authenticated operator in Perfil
     WHEN they upload a valid favicon file through `POST /me/favicon`
@@ -41,10 +44,14 @@ R4. GIVEN an authenticated operator in Perfil
     to `/logo.svg`
 
 R5. GIVEN an upload to `POST /me/favicon`
-    WHEN the file type or size violates the same validation contract used by
-    `POST /me/logo`
-    THEN the endpoint returns 422 with a readable validation error
-    AND the previous favicon remains unchanged
+     WHEN the file type or size violates the favicon validation contract
+     (JPEG, PNG, WebP, SVG, ICO, GIF, AVIF up to 10MB)
+     THEN the endpoint returns 422 with a readable validation error
+     AND the previous favicon remains unchanged
+     AND uploaded favicon files are served with `nosniff`, a sandboxing CSP and
+     same-origin cross-origin resource policy so SVG/ICO uploads can never
+     execute scripts when opened directly
+
 
 R6. GIVEN an unauthenticated request to `POST /me/favicon` or
     `DELETE /me/favicon`
@@ -215,6 +222,13 @@ R30. GIVEN dashboard and subsequent dashboard pages are implemented
      polish, non-generic layout, responsive behavior and avoidance of templated
      AI-looking admin UI
      AND the audit results are recorded in the implementation progress document
+
+R31. GIVEN an authenticated user with a custom favicon
+     WHEN the browser tab navigates between routes client-side
+     THEN the tab keeps showing the custom favicon
+     AND the document head holds exactly one icon link pointing at it
+     AND framework metadata re-injection of the default `/logo.svg` icon link is
+     corrected back to the custom favicon instead of fighting it
 
 ## Out of scope
 

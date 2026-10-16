@@ -459,3 +459,37 @@ Output: `email_notifications` marked `done` in `feature_list.json`.
 - Verified: 265 backend tests, 97/98 frontend (1 pre-existing `page.test.tsx` failure), tsc clean, ruff clean, render script incl. replay of order `8a1d74df…` (rows reconcile, TOTAL = 24159.75, no margin leakage, absolute logo)
 
 Output: human approved ("The feature is approved"); committed in this session.
+
+## Session 31 — 2026-10-16
+
+**Feature:** none (post-done human fixes on `stock_management` + `dash_enhancement`)
+**Transition:** three verified fixes committed; specs updated inline, no SDD cycle
+
+`implementer` (agent):
+
+- `stock_management` — filament uniqueness is now `user_id + color_name +
+  brand + filament_type` (migration `024`, model constraint
+  `uq_filament_user_color_brand_type`); same name + brand allowed when the
+  material differs. `POST /api/filaments` and `PATCH /api/filaments/{id}`
+  (previously unchecked) both reject duplicates with 409. New tests: duplicate
+  409 (with type in the message), same name + different brand → 201, same name
+  + brand + different type → 201, patch-to-duplicate → 409, patch to same name
+  + different type → 200.
+- `stock_management` — Add Filamento price default flip-flopped between 19000
+  (open) and 25 (after save) regardless of currency; now driven by the operator
+  currency via `FILAMENT_DEFAULT_PRICE_PER_KG` (ARS 19000, USD/EUR 25, BRL 130,
+  GBP 20, MXN 450), with the symbol in the field label and untouched-field
+  tracking so an async currency load still corrects the default.
+- `dash_enhancement` — favicon persistence fixed on two fronts: (1)
+  `storage_service.get_file_url` returned `stat()` on missing files, so a stale
+  DB path 500'd `GET /api/auth/me` and reset the session/tab; it now returns
+  null. (2) Next.js metadata re-injects `/logo.svg` on client navigations and
+  the old `applyFavicon` only mutated the first icon link, leaving a competing
+  link behind; it now collapses to a single `link[rel~="icon"]` and
+  `AuthProvider` re-asserts via a head `MutationObserver`. Favicon-only
+  validation accepts SVG/ICO/GIF/AVIF (logo/product stay JPEG/PNG/WebP) and
+  `/uploads` is served with nosniff, sandboxing CSP and same-origin CORP.
+
+Output: three commits (`fix: stock_management - …` ×2, `fix: dash_enhancement - …`).
+Verified: 272 backend tests, 101 frontend tests (1 pre-existing unrelated
+`page.test.tsx` R20 failure), ruff, tsc, `pnpm build`.

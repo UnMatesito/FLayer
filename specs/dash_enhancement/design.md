@@ -24,7 +24,7 @@ visibility, not new inventory policy configuration.
 
 ## Backend Design
 
-### Favicon (R1-R7)
+### Favicon (R1-R7, R31)
 
 Mirror the existing logo machinery while keeping favicon separate from logo.
 
@@ -37,13 +37,19 @@ Affected backend files:
 - `src/backend/api/auth.py`: include favicon in `_user_response`; add upload and
   delete endpoints.
 - `src/backend/services/storage_service.py`: add `save_favicon(file, user_id)`
-  and use existing validation behavior from logo upload.
+  with favicon-specific validation (`validate_favicon`) that accepts the logo
+  types plus SVG, ICO, GIF and AVIF; `get_file_url` returns null instead of
+  raising when the stored file is gone from disk.
+- `src/backend/main.py`: serve `/uploads` through an `UploadStaticFiles` subclass
+  that adds `X-Content-Type-Options: nosniff`, a sandboxing
+  `Content-Security-Policy` and `Cross-Origin-Resource-Policy: same-origin`, so
+  user-uploaded SVG/ICO files can never execute scripts when opened directly.
 
 Endpoints:
 
 | Method | Route | Request | Response |
 |---|---|---|---|
-| `POST` | `/me/favicon` | Authenticated multipart file; same accepted types and max size as `/me/logo` | Updated user payload with `favicon_url`; 422 for invalid file; 401 unauthenticated |
+| `POST` | `/me/favicon` | Authenticated multipart file; JPEG/PNG/WebP/SVG/ICO/GIF/AVIF up to 10MB | Updated user payload with `favicon_url`; 422 for invalid file; 401 unauthenticated |
 | `DELETE` | `/me/favicon` | Authenticated request | Updated user payload with `favicon_url: null`; 401 unauthenticated |
 
 Cache busting:
@@ -54,6 +60,17 @@ Cache busting:
 - The frontend should set the tab link to the returned URL as-is. It should not
   append `Date.now()` when a cache-busted backend URL is available.
 - When `favicon_url` is null, the frontend resets the icon to `/logo.svg`.
+
+Tab persistence (R31):
+
+- `applyFavicon` keeps exactly one `link[rel~="icon"]` in the head: it reuses the
+  first existing icon link, drops any extras (Next.js metadata re-injects
+  `/logo.svg` on client navigations) and writes the desired href via
+  `setAttribute` so the value is inspectable.
+- `AuthProvider` installs one `MutationObserver` on `document.head` (childList +
+  `href`/`rel` attributes) that re-asserts the tenant favicon whenever the head
+  is mutated away from the desired single link, and no-ops when the head is
+  already correct.
 
 Favicon flow:
 

@@ -44,9 +44,26 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Flayer", version="0.1.0", lifespan=lifespan)
 
+
+class UploadStaticFiles(StaticFiles):
+    """Static mount for user uploads with hardened response headers.
+
+    Favicons may be SVG/ICO/GIF/AVIF, so a stored file must never execute
+    scripts when opened directly (`sandbox`), must not be sniffed into another
+    type (`nosniff`) and must not be readable cross-origin (`CORP`).
+    """
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Content-Security-Policy", "sandbox; default-src 'none'")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+        return response
+
+
 uploads_dir = Path("uploads")
 uploads_dir.mkdir(parents=True, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+app.mount("/uploads", UploadStaticFiles(directory="uploads"), name="uploads")
 
 app.include_router(auth_router)
 app.include_router(budget_router)

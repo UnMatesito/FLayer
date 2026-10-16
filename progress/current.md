@@ -2,6 +2,21 @@
 
 **Feature:** none — `email_notifications` closed this session.
 
+**Post-done fixes (no feature):** three human-reported fixes on `stock_management`
+/ `dash_enhancement`, specs updated inline, no SDD cycle opened.
+1) Filament uniqueness is now `user_id + color_name + brand + filament_type`
+   (migration 024; create *and* patch reject 409, same name+brand allowed with a
+   different material). 2) Add-Filament price default is currency-aware
+   (`FILAMENT_DEFAULT_PRICE_PER_KG`, 19000 ARS / 25 USD) instead of the old
+   19000-on-open / 25-after-save flip-flop. 3) Favicon persistence: favicon-only
+   validation now accepts SVG/ICO/GIF/AVIF, `get_file_url` returns null for
+   missing files (stale DB path no longer 500s `/api/auth/me`), `/uploads` is
+   served with nosniff + sandbox CSP + same-origin CORP, and the tab icon
+   survives Next.js metadata re-injection (`applyFavicon` collapses duplicate
+   icon links + head `MutationObserver` in `AuthProvider`). Verification: 272
+   backend tests, 101 frontend tests, ruff, tsc, build pass (1 pre-existing
+   frontend failure in `src/app/page.test.tsx` R20 hero, unrelated).
+
 **email_notifications:** DONE — branded customer emails (order received, status change, budget notification on quoting→printing) using dashboard design system (logo, brand color, brand inks, monospace IDs, HTML+text multipart), safe no-op for missing emails, skip flag preserved, order status history recorded and displayed as card timeline in order detail. Implementation per `specs/email_notifications/tasks.md`. Verification: 264 backend tests, 97 frontend tests, tsc, build, ./init.sh pass. Marked `done` in `feature_list.json`.
 
 **registration:** DONE — public signup implemented and reviewer APPROVED

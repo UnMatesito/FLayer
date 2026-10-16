@@ -31,15 +31,24 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+export const DEFAULT_FAVICON_HREF = '/logo.svg';
+
+const ICON_LINK_SELECTOR = 'link[rel~="icon"]';
+
 export function applyFavicon(url: string | null | undefined): void {
-  const href = url || '/logo.svg';
-  let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-  if (!link) {
-    link = document.createElement('link');
-    link.rel = 'icon';
-    document.head.appendChild(link);
+  const href = url || DEFAULT_FAVICON_HREF;
+  const links = Array.from(document.querySelectorAll<HTMLLinkElement>(ICON_LINK_SELECTOR));
+  const target = links[0] ?? document.createElement('link');
+  for (const extra of links.slice(1)) {
+    extra.remove();
   }
-  link.href = href;
+  if (!target.isConnected) {
+    target.rel = 'icon';
+    document.head.appendChild(target);
+  }
+  if (target.getAttribute('href') !== href) {
+    target.setAttribute('href', href);
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -62,6 +71,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     applyFavicon(user?.favicon_url);
   }, [user?.favicon_url, pathname]);
+
+  // Next.js re-injects its metadata icon (`/logo.svg`) into <head> on client
+  // navigations; keep re-asserting the tenant favicon so the tab never reverts.
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return;
+    const faviconUrl = user?.favicon_url ?? null;
+    const desiredHref = faviconUrl || DEFAULT_FAVICON_HREF;
+    const observer = new MutationObserver(() => {
+      const icons = document.querySelectorAll<HTMLLinkElement>(ICON_LINK_SELECTOR);
+      if (icons.length === 1 && icons[0].getAttribute('href') === desiredHref) return;
+      applyFavicon(faviconUrl);
+    });
+    observer.observe(document.head, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['href', 'rel'],
+    });
+    return () => observer.disconnect();
+  }, [user?.favicon_url]);
 
   const login = useCallback(async (email: string, password: string) => {
     const res = await apiLogin(email, password);

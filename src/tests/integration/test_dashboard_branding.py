@@ -220,6 +220,19 @@ class TestMeBranding:
         assert set(data.keys()) == {"id", "email", "name", "business_name", "primary_color", "logo_url", "favicon_url", "currency"}
         assert data["currency"] == "ARS"
 
+    def test_me_returns_null_favicon_url_when_file_is_missing_on_disk(
+        self, client, auth_headers, db_session, test_user
+    ):
+        test_user.favicon_path = f"uploads/favicon_{test_user.id}.png"
+        test_user.logo_path = f"uploads/logo_{test_user.id}.png"
+        db_session.flush()
+
+        response = client.get("/api/auth/me", headers=auth_headers)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["favicon_url"] is None
+        assert data["logo_url"] is None
+
 
 class TestLogoUpload:
     def test_logo_upload_sets_url(self, client, auth_headers, db_session, test_user):
@@ -363,6 +376,61 @@ class TestFaviconUpload:
             assert user.favicon_path == f"uploads/favicon_{test_user.id}.png"
         finally:
             _remove_file(_favicon_path(test_user.id, ".png"))
+
+    def test_favicon_accepts_svg_and_ico(self, client, auth_headers, db_session, test_user):
+        try:
+            svg = client.post(
+                "/api/auth/me/favicon",
+                files={
+                    "file": (
+                        "favicon.svg",
+                        b"<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+                        "image/svg+xml",
+                    )
+                },
+                headers=auth_headers,
+            )
+            assert svg.status_code == 200
+            assert svg.json()["favicon_url"].startswith(f"/uploads/favicon_{test_user.id}.svg?v=")
+            assert _favicon_path(test_user.id, ".svg").exists()
+
+            ico = client.post(
+                "/api/auth/me/favicon",
+                files={"file": ("favicon.ico", b"icon-bytes", "image/x-icon")},
+                headers=auth_headers,
+            )
+            assert ico.status_code == 200
+            assert ico.json()["favicon_url"].startswith(f"/uploads/favicon_{test_user.id}.ico?v=")
+            assert _favicon_path(test_user.id, ".ico").exists()
+            assert not _favicon_path(test_user.id, ".svg").exists()
+        finally:
+            _remove_file(_favicon_path(test_user.id, ".svg"))
+            _remove_file(_favicon_path(test_user.id, ".ico"))
+
+    def test_logo_upload_still_rejects_svg(self, client, auth_headers):
+        response = client.post(
+            "/api/auth/me/logo",
+            files={"file": ("logo.svg", b"<svg xmlns='http://www.w3.org/2000/svg'></svg>", "image/svg+xml")},
+            headers=auth_headers,
+        )
+        assert response.status_code == 422
+
+    def test_uploaded_favicon_is_served_with_hardened_headers(self, client, auth_headers, test_user):
+        try:
+            upload = client.post(
+                "/api/auth/me/favicon",
+                files={"file": ("favicon.svg", b"<svg xmlns='http://www.w3.org/2000/svg'></svg>", "image/svg+xml")},
+                headers=auth_headers,
+            )
+            assert upload.status_code == 200
+
+            served = client.get(f"/uploads/favicon_{test_user.id}.svg")
+            assert served.status_code == 200
+            assert served.headers["X-Content-Type-Options"] == "nosniff"
+            assert "sandbox" in served.headers["Content-Security-Policy"]
+            assert served.headers["Cross-Origin-Resource-Policy"] == "same-origin"
+        finally:
+            _remove_file(_favicon_path(test_user.id, ".svg"))
 
 
 class TestFaviconDelete:

@@ -14,6 +14,14 @@
       unauthenticated behavior (R4, R6)
 - [x] Backend tests: favicon upload, replacement, deletion, cache-busted response,
       invalid file unchanged and unauthenticated requests (R2-R6)
+- [x] Favicon-specific validation accepting SVG, ICO, GIF and AVIF besides
+      JPEG/PNG/WebP, with logo validation left unchanged (R5)
+- [x] `get_file_url` returns null for missing files so a stale DB path cannot
+      fail `/api/auth/me` (R2)
+- [x] `/uploads` static mount hardened with `nosniff`, sandboxing CSP and
+      same-origin CORP (R5)
+- [x] Backend tests: SVG/ICO favicon upload, logo still rejects SVG, missing
+      stored file resolves to null URLs, hardened upload headers (R2, R5)
 - [x] Extend the dashboard low-stock backend/read model to include Productos
       using existing product threshold if available, otherwise `stock_quantity < 1`
       (R10)
@@ -44,6 +52,10 @@
       without client `Date.now()` cache busting (R1, R2, R4)
 - [x] Frontend tests: Perfil favicon card upload/remove states do not mutate the
       Logotipo UI state (R7)
+- [x] `applyFavicon` collapses duplicate icon links into a single link and
+      `AuthProvider` re-asserts the favicon via a head `MutationObserver` (R31)
+- [x] Frontend tests: duplicate icon links collapse, and a foreign
+      `/logo.svg` metadata link is corrected back to the tenant favicon (R31)
 
 ## Global Feedback And Errors
 

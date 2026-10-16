@@ -1,7 +1,7 @@
 # Project State
 
-**Current feature:** none — `email_notifications` done
-**Status:** `email_notifications` `done`; ready for review
+**Current feature:** none — `email_notifications` done; post-done fixes: filament duplicate rule, currency-aware filament price default, favicon persistence
+**Status:** `email_notifications` `done`; ready for review; three human-reported fixes verified (see `progress/current.md`)
 **Next:** pick a pending feature from `feature_list.json`
 
 ## Architecture

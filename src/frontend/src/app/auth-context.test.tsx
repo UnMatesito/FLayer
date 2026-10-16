@@ -43,6 +43,38 @@ describe('applyFavicon', () => {
     expect(document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.getAttribute('href')).toBe('/logo.svg');
   });
 
+  it('collapses duplicate icon links into a single favicon link', () => {
+    document.head.innerHTML =
+      '<link rel="icon" href="/logo.svg" /><link rel="shortcut icon" href="/stale.png" />';
+
+    applyFavicon('/uploads/favicon-user.png?v=9');
+
+    const icons = document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]');
+    expect(icons).toHaveLength(1);
+    expect(icons[0].getAttribute('href')).toBe('/uploads/favicon-user.png?v=9');
+  });
+
+  it('re-asserts the favicon when a foreign metadata icon link appears', async () => {
+    currentPath = '/dashboard';
+    render(
+      <AuthProvider>
+        <p>child</p>
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.getAttribute('href')).toBe('/uploads/favicon-user.png?v=1');
+    });
+
+    document.head.insertAdjacentHTML('beforeend', '<link rel="icon" href="/logo.svg" />');
+
+    await waitFor(() => {
+      const icons = document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]');
+      expect(icons).toHaveLength(1);
+      expect(icons[0].getAttribute('href')).toBe('/uploads/favicon-user.png?v=1');
+    });
+  });
+
   it('re-applies the favicon after a client-side navigation wipes the head', async () => {
     currentPath = '/dashboard';
     const { rerender } = render(
