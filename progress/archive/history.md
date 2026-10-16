@@ -444,3 +444,18 @@ Human approved spec 2026-10-09.
 - No review doc created per clean-approval policy; verdict inline in `progress/impl_email_notifications.md`
 
 Output: `email_notifications` marked `done` in `feature_list.json`.
+
+## Session 30 — 2026-10-16
+
+**Feature:** `email_notifications` (approved revision)
+**Transition:** `done` → approved revisions committed
+
+- Budget email breakdown reworked per human requirements: `Filamento (g)` / `Costos Fijos` (electricity + amortization + error margin joined) / `Precio de la pieza impresa` / `Costos extra` / `Subtotal` / `TOTAL` (final price); no earning-margin disclosure (multiplier, margin type and "Costo Final" annotation removed from the customer view)
+- Single source of truth for budget math: new `compute_budget_breakdown(db, budget)` in `budget_service` (same parameter/machine fallback as budget creation); GET response, order-status email and dashboard share it — fixed the email TOTAL mismatch (order `8a1d74df…` showed $23.356,00 vs dashboard $24.159,75: NULL machine snapshot read as 0 instead of falling back to currency defaults 120W/4320h/$150000)
+- Frontend calc display: "Margen de error (X%)" row showed `subtotal_with_error` instead of the error amount (BudgetBreakdown + BudgetForm preview) → now `subtotal_with_error − subtotal`; preview row relabeled `Subtotal + margen (Nx)` to match dashboard
+- Email subjects: `Pedido para <cliente>` (order-id fallback) replacing `Pedido <id>` for all three order emails
+- Email assets: absolute logo/product-image URLs via `_absolute_asset_url` (email clients resolve no relative src); `get_base_url()` now reads `FRONTEND_URL` (was dead `app_base_url` getattr); missing logo file on disk falls back to default mark instead of crashing the send
+- Order detail: order-history query invalidated on status change (fresh JIT timeline card)
+- Verified: 265 backend tests, 97/98 frontend (1 pre-existing `page.test.tsx` failure), tsc clean, ruff clean, render script incl. replay of order `8a1d74df…` (rows reconcile, TOTAL = 24159.75, no margin leakage, absolute logo)
+
+Output: human approved ("The feature is approved"); committed in this session.

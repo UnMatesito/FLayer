@@ -248,7 +248,7 @@ class TestUpdateStatus:
         )
         assert resp.status_code == 200
         email_service.send_order_status_change.assert_awaited_once_with(
-            order, "quoting", "client@example.com", test_user
+            order, "quoting", "client@example.com", test_user, customer.name
         )
         email_service.send_status_change_with_budget.assert_not_called()
 
@@ -281,6 +281,10 @@ class TestUpdateStatus:
         assert isinstance(call_args[0][2], Budget)  # budget
         assert call_args[0][3] == "client@example.com"  # to
         assert call_args[0][4] == test_user  # user
+        assert call_args[0][5] == customer.name  # customer_name
+        breakdown = call_args[0][6]  # canonical breakdown
+        assert isinstance(breakdown, dict)
+        assert "final_price" in breakdown and "subtotal_with_error" in breakdown
 
 
 class TestListOrderStatuses:

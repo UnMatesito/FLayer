@@ -94,7 +94,9 @@ export default function BudgetBreakdown({ budget }: Props) {
           </TableRow>
           <TableRow>
             <TableCell sx={{ fontWeight: 600 }}>Margen de error ({budget.error_margin_percent}%)</TableCell>
-            <TableCell align="right">{sym}{budget.subtotal_with_error.toFixed(2)}</TableCell>
+            <TableCell align="right">
+              {sym}{(budget.subtotal_with_error - budget.subtotal).toFixed(2)}
+            </TableCell>
           </TableRow>
           <TableRow>
             <TableCell sx={{ fontWeight: 600 }}>Costos extra</TableCell>

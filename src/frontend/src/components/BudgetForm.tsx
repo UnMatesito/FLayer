@@ -478,7 +478,10 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
                   </TableRow>
                   <TableRow>
                     <TableCell sx={{ fontWeight: 600 }}>Margen de error ({preview.error_margin_percent}%)</TableCell>
-                    <TableCell align="right">{currencySymbol(preview.currency)}{preview.subtotal_with_error.toFixed(2)}</TableCell>
+                    <TableCell align="right">
+                      {currencySymbol(preview.currency)}
+                      {(preview.subtotal_with_error - preview.subtotal).toFixed(2)}
+                    </TableCell>
                   </TableRow>
                   <TableRow>
                     <TableCell sx={{ fontWeight: 600 }}>Costos extra</TableCell>
@@ -489,7 +492,7 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
                     <TableCell align="right">{currencySymbol(preview.currency)}{preview.post_processing_total.toFixed(2)}</TableCell>
                   </TableRow>
                   <TableRow>
-                    <TableCell sx={{ fontWeight: 600 }}>Multiplicador ({preview.margin_multiplier}x)</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>Subtotal + margen ({preview.margin_multiplier}x)</TableCell>
                     <TableCell align="right">{currencySymbol(preview.currency)}{preview.total_before_margin.toFixed(2)}</TableCell>
                   </TableRow>
                   {preview.manual_price != null && (

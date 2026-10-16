@@ -1,11 +1,39 @@
-from decimal import Decimal
 from typing import Optional, List, Dict, Any
 from backend.config import settings
 
+# Hallmark · genre: modern-minimal · tone: utilitarian · scope: email-template
+# Locked token block — email clients cannot read CSS custom properties, so the
+# design tokens live here as Python constants. Every colour and font in the
+# rendered HTML must reference one of these names; no mid-render hex values.
+CANVAS = '#F1F3F5'
+PAPER = '#FFFFFF'
+SNOW = '#F9FAFB'
+LINE = '#D9DEE4'
+RULE = '#E5E7EB'
+INK = '#111827'
+INK_2 = '#4A5058'
+MUTED = '#6B7280'
+FONT_SANS = "'Overpass', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+FONT_MONO = "'SF Mono', 'Fira Code', 'Fira Mono', Menlo, Consolas, monospace"
+RADIUS = '8px'
+RADIUS_SM = '6px'
+RADIUS_CARD = '10px'
+SHADOW = '0 1px 3px rgba(17, 24, 39, 0.08)'
+BODY_SIZE = '16px'
+
 
 def get_base_url() -> str:
-    """Get the base URL for absolute asset links."""
-    return getattr(settings, 'app_base_url', 'http://localhost:3000').rstrip('/')
+    """Public base URL for links/images inside emails (FRONTEND_URL setting)."""
+    return settings.frontend_url.rstrip('/')
+
+
+def _absolute_asset_url(url: Optional[str], base_url: str) -> Optional[str]:
+    """Email clients cannot resolve relative paths — make asset URLs absolute."""
+    if not url:
+        return None
+    if url.startswith(("http://", "https://")):
+        return url
+    return f"{base_url}/{url.lstrip('/')}"
 
 
 def brand_ink_light(brand_color: str) -> str:
@@ -136,27 +164,33 @@ def render_email_template(
     preheader: Optional[str] = None,
 ) -> tuple[str, str]:
     """
-    Render a branded email template following email design best practices:
-    - Single column, 600px max width
-    - Clear header with logo/brand
-    - Generous white space (24px+ padding)
-    - Card-based sections with subtle borders
-    - Consistent typography: 14-16px body, 20-24px headings
-    - Line height 1.6 for readability
-    - Strategic CTA placement
-    - Professional footer with contact info
+    Render a branded email following the locked email design system.
+
+    Hallmark · genre: modern-minimal · tone: utilitarian · scope: email-template
+    Structure: masthead (logo + wordmark) → 4px brand rule → title → hairline
+    meta card (order ID) → message → neutral callout → extra content → footer
+    strip. Single column, 600px max width, five type sizes (24/20/16/14/12),
+    heading/body weight contrast 700/400, mono outlier for IDs and figures.
+
+    Email clients cannot read CSS custom properties, so the token block at the
+    top of this module is the single source of colour and type values.
+
     Returns (html_body, text_body).
     """
     base_url = get_base_url()
-    logo_src = logo_url if logo_url else f'{base_url}/iso_black.svg'
-    ink_light = brand_ink_light(brand_color)
-    ink_dark = brand_ink_dark(brand_color)
+    logo_src = _absolute_asset_url(logo_url, base_url) or f"{base_url}/iso_black.svg"
+    ink = brand_ink_light(brand_color)
 
-    # Preheader text for inbox preview (hidden in email body)
+    # Preheader text for inbox preview (hidden in email body, padded with
+    # zero-width chars so clients don't pull body text into the preview line)
     preheader_text = preheader or f"{title} — Pedido {order_id}"
-    preheader_html = f'<div style="display: none; max-height: 0; overflow: hidden; font-size: 1px; line-height: 1px; color: #FFFFFF;">{preheader_text}</div>'
+    preheader_html = (
+        f'<div style="display: none; max-height: 0; overflow: hidden; font-size: 1px; '
+        f'line-height: 1px; color: {PAPER};">{preheader_text}'
+        '&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>'
+    )
 
-    # HTML version — Mailmunch best practices: 600px container, single column, generous padding
+    # HTML version — 600px container, single column, token-driven inline styles
     html = f"""<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -174,88 +208,99 @@ def render_email_template(
         </xml>
     </noscript>
     <![endif]-->
+    <style>
+        /* Hallmark · genre: modern-minimal · tone: utilitarian · scope: email-template · enrichment: none */
+        /* Hallmark · pre-emit critique: P4 H5 E5 S4 R5 V5 · mono role: data (IDs, money, grams) */
+        /* Tokens: CANVAS/PAPER/SNOW/LINE/RULE/INK/INK_2/MUTED + FONT_SANS/FONT_MONO (module constants). */
+        a:hover {{ color: {INK} !important; }}
+        @media only screen and (max-width: 620px) {{
+            .shell {{ padding: 16px 8px !important; }}
+            .head-pad, .body-pad, .foot-pad {{ padding-left: 20px !important; padding-right: 20px !important; }}
+            .h1 {{ font-size: 21px !important; }}
+            .head-wordmark {{ white-space: normal !important; }}
+            .foot-cell {{ display: block !important; width: auto !important; text-align: left !important; white-space: normal !important; padding: 0 0 8px !important; }}
+        }}
+    </style>
 </head>
-<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #F3F4F6; line-height: 1.6; -webkit-text-size-adjust: 100%;">
+<body style="margin: 0; padding: 0; font-family: {FONT_SANS}; background-color: {CANVAS}; color: {ink}; line-height: 1.6; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;">
     {preheader_html}
-    <!-- Main container: 600px max, centered, generous vertical padding -->
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; margin: 0 auto; padding: 40px 16px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0; padding: 0; width: 100%; background-color: {CANVAS};">
         <tr>
-            <td style="background-color: #FFFFFF; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">
-                
-                <!-- HEADER: Brand identity with logo -->
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <td class="shell" align="center" style="padding: 40px 16px;">
+                <!--[if mso]>
+                <table role="presentation" width="600" cellpadding="0" cellspacing="0" align="center"><tr><td>
+                <![endif]-->
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; margin: 0 auto; background-color: {PAPER}; border-radius: {RADIUS_CARD}; overflow: hidden; box-shadow: {SHADOW};">
+
+                    <!-- MASTHEAD: logo + wordmark, then the one 4px brand rule -->
                     <tr>
-                        <td style="background: linear-gradient(135deg, {brand_color}, {_brand_variant(brand_color)}); padding: 32px 40px;">
+                        <td class="head-pad" style="padding: 24px 40px 20px; background-color: {PAPER};">
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                                 <tr>
                                     <td style="vertical-align: middle;">
-                                        <img src="{logo_src}" alt="{business_name}" style="height: 40px; width: auto; display: block; max-width: 200px;" />
+                                        <img src="{logo_src}" alt="{business_name}" style="height: 36px; width: auto; display: block; max-width: 200px;" />
                                     </td>
+                                    <td class="head-wordmark" align="right" valign="middle" style="font-family: {FONT_SANS}; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: {ink}; white-space: nowrap; padding-left: 16px;">{business_name}</td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
-                </table>
-
-                <!-- CONTENT AREA: Generous padding, clean card-based sections -->
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                     <tr>
-                        <td style="padding: 40px;">
-                            
-                            <!-- Title: Clear hierarchy, 24px, semibold -->
-                            <h1 style="margin: 0 0 8px; font-size: 24px; font-weight: 600; color: {ink_light}; line-height: 1.3;">{title}</h1>
-                            
-                            <!-- Subtitle/Order ID card: Subtle background, monospace ID -->
-                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 24px;">
+                        <td style="background-color: {brand_color}; font-size: 0; line-height: 0; height: 4px; mso-line-height-rule: exactly; padding: 0;">&nbsp;</td>
+                    </tr>
+
+                    <!-- BODY: title → meta card → message → callout → extra content -->
+                    <tr>
+                        <td class="body-pad" style="padding: 36px 40px 40px; background-color: {PAPER};">
+
+                            <h1 class="h1" style="margin: 0 0 20px; font-family: {FONT_SANS}; font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; color: {ink}; overflow-wrap: anywhere; min-width: 0;">{title}</h1>
+
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 24px; border: 1px solid {LINE}; border-radius: {RADIUS}; background-color: {SNOW}; overflow: hidden;">
                                 <tr>
-                                    <td style="background-color: #F9FAFB; border-radius: 8px; border-left: 4px solid {brand_color}; padding: 16px 20px;">
-                                        <p style="margin: 0 0 4px; font-size: 12px; font-weight: 600; color: {ink_light}; text-transform: uppercase; letter-spacing: 0.08em;">Número de pedido</p>
-                                        <p style="margin: 0; font-family: 'SF Mono', 'Fira Code', 'Fira Mono', Menlo, Consolas, monospace; font-size: 16px; font-weight: 500; color: {ink_light};">{order_id}</p>
+                                    <td style="padding: 16px 20px;">
+                                        <p style="margin: 0 0 4px; font-family: {FONT_SANS}; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {MUTED};">Número de pedido</p>
+                                        <p style="margin: 0; font-family: {FONT_MONO}; font-size: {BODY_SIZE}; font-weight: 500; color: {ink}; font-variant-numeric: tabular-nums;">{order_id}</p>
                                     </td>
                                 </tr>
                             </table>
 
-                            <!-- Greeting and message: 16px body, good line height -->
-                            <p style="margin: 0 0 16px; font-size: 16px; color: {ink_light}; line-height: 1.6;">Hola,</p>
-                            <p style="margin: 0 0 24px; font-size: 16px; color: {ink_light}; line-height: 1.6;">{message}</p>
+                            <p style="margin: 0 0 16px; font-family: {FONT_SANS}; font-size: {BODY_SIZE}; line-height: 1.6; color: {ink};">Hola,</p>
+                            <p style="margin: 0; font-family: {FONT_SANS}; font-size: {BODY_SIZE}; line-height: 1.6; color: {ink};">{message}</p>
 
-                            <!-- Next step CTA card: Prominent, brand-colored background -->
-                            {_render_next_step_card(brand_color, next_step) if next_step else ''}
+                            {render_callout_html(next_step, ink) if next_step else ''}
 
-                            <!-- Extra content (budget breakdown, product cards, etc.) -->
                             {extra_content or ''}
 
-                            <!-- Divider with generous spacing -->
-                            <hr style="margin: 32px 0; border: none; border-top: 1px solid #E5E7EB;" />
+                            <hr style="margin: 32px 0 24px; border: none; border-top: 1px solid {RULE};" />
 
-                            <!-- Footer note -->
-                            <p style="margin: 0; font-size: 14px; color: #6B7280; line-height: 1.5;">{footer_text or f'— {business_name}'}</p>
-                            
+                            <p style="margin: 0; font-family: {FONT_SANS}; font-size: 14px; line-height: 1.5; color: {MUTED};">{footer_text or f'— {business_name}'}</p>
+
                         </td>
                     </tr>
-                </table>
 
-                <!-- FOOTER: Contact info, unsubscribe, legal -->
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                    <!-- FOOTER: wordmark, auto-message, unsubscribe -->
                     <tr>
-                        <td style="background-color: #F9FAFB; padding: 24px 40px; border-top: 1px solid #E5E7EB;">
+                        <td class="foot-pad" style="padding: 20px 40px; background-color: {SNOW}; border-top: 1px solid {RULE};">
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                                 <tr>
-                                    <td style="vertical-align: top; padding-right: 24px;">
-                                        <p style="margin: 0 0 8px; font-size: 12px; font-weight: 600; color: #374151; text-transform: uppercase; letter-spacing: 0.05em;">{business_name}</p>
-                                        <p style="margin: 0 0 4px; font-size: 12px; color: #6B7280; line-height: 1.5;">Este es un mensaje automático, por favor no responda a este correo.</p>
+                                    <td class="foot-cell" style="vertical-align: top; padding-right: 20px;">
+                                        <p style="margin: 0 0 4px; font-family: {FONT_SANS}; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: {INK_2};">{business_name}</p>
+                                        <p style="margin: 0; font-family: {FONT_SANS}; font-size: 12px; line-height: 1.5; color: {MUTED};">Este es un mensaje automático, por favor no responda a este correo.</p>
                                     </td>
-                                    <td style="vertical-align: top; text-align: right;">
-                                        <p style="margin: 0; font-size: 11px; color: #9CA3AF;">
-                                            <a href="{base_url}/unsubscribe" style="color: #9CA3AF; text-decoration: underline;">Cancelar suscripción</a>
+                                    <td class="foot-cell" align="right" valign="top" style="width: 1%; white-space: nowrap; padding-left: 20px;">
+                                        <p style="margin: 0; font-family: {FONT_SANS}; font-size: 12px; line-height: 1.5;">
+                                            <a href="{base_url}/unsubscribe" style="color: {INK_2}; text-decoration: underline;">Cancelar suscripción</a>
                                         </p>
                                     </td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
-                </table>
 
+                </table>
+                <!--[if mso]>
+                </td></tr></table>
+                <![endif]-->
             </td>
         </tr>
     </table>
@@ -263,128 +308,41 @@ def render_email_template(
 </html>"""
 
     # Plain text version - clean, scannable
-    text_parts = [title, "", "Hola,", "", message, "", f"Pedido: {order_id}"]
+    text_parts = [title, "", "Hola,", "", _html_to_text(message), "", f"Pedido: {order_id}"]
     if next_step:
         text_parts.extend(["", next_step])
     if extra_content:
         text_parts.append(_html_to_text(extra_content))
-    text_parts.extend(["", f"— {business_name}", "", "---", "Este es un mensaje automático, por favor no responda a este correo."])
+    text_parts.extend([
+        "",
+        footer_text or f"— {business_name}",
+        "",
+        "---",
+        "Este es un mensaje automático, por favor no responda a este correo.",
+        f"Cancelar suscripción: {base_url}/unsubscribe",
+    ])
 
     return html, "\n".join(text_parts)
 
 
-def _brand_variant(brand_color: str) -> str:
-    """Generate a slightly darker variant for gradient."""
-    try:
-        h, s, v = _hex_to_hsv(brand_color)
-        return _hsv_to_hex(h, min(s + 10, 100), max(v - 15, 20))
-    except Exception:
-        return brand_color
-
-
-def _render_next_step_card(brand_color: str, next_step: str) -> str:
-    """Render a prominent next-step CTA card."""
+def render_callout_html(text: str, ink_color: str = INK) -> str:
+    """Neutral callout block — hairline border on all sides, no brand flood."""
     return f"""
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 24px 0;">
-        <tr>
-            <td style="background-color: {brand_color}15; border: 1px solid {brand_color}40; border-radius: 10px; padding: 20px;">
-                <p style="margin: 0; font-size: 15px; color: {brand_color}; font-weight: 500; line-height: 1.6;">{next_step}</p>
-            </td>
-        </tr>
-    </table>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 24px 0 0; border: 1px solid {LINE}; border-radius: {RADIUS}; background-color: {SNOW}; overflow: hidden;">
+            <tr>
+                <td style="padding: 20px; font-family: {FONT_SANS}; font-size: {BODY_SIZE}; line-height: 1.6; color: {ink_color};">{text}</td>
+            </tr>
+        </table>
     """
 
 
 def _html_to_text(html: str) -> str:
     """Convert simple HTML to plain text for fallback."""
     import re
-    text = re.sub(r'<[^>]+>', '', html)
+    text = re.sub(r'<br\s*/?>', ' ', html)
+    text = re.sub(r'<[^>]+>', '', text)
     text = re.sub(r'\s+', ' ', text)
     return text.strip()
-
-
-def _compute_budget_totals(budget) -> dict:
-    """Compute budget totals from raw budget data (same logic as BudgetCalculator)."""
-    # Filament total
-    if budget.manual_filament_cost is not None:
-        filament_total = Decimal(str(budget.manual_filament_cost))
-    else:
-        filament_total = sum(
-            Decimal(str(item.get("cost", 0)))
-            for item in (budget.filament_items or [])
-        )
-
-    # Total grams from filament items
-    total_grams = sum(
-        Decimal(str(item.get("grams", 0)))
-        for item in (budget.filament_items or [])
-    )
-
-    # Time in hours
-    hours = int(budget.hours or 0)
-    minutes = int(budget.minutes or 0)
-    time_hours = Decimal(str(hours)) + Decimal(str(minutes)) / Decimal("60")
-
-    # Machine parameters (use budget snapshot or defaults)
-    power_watts = Decimal(str(budget.power_watts or 0))
-    lifespan_hours = Decimal(str(budget.lifespan_hours or 1))
-    spare_parts_cost = Decimal(str(budget.spare_parts_cost or 0))
-
-    electricity_price_kwh = Decimal(str(budget.electricity_price_kwh or 0))
-    error_margin_percent = Decimal(str(budget.error_margin_percent or 0))
-    extra_costs = Decimal(str(budget.extra_costs or 0))
-
-    assembly_cost = Decimal(str(budget.assembly_cost or 0))
-    sanding_cost = Decimal(str(budget.sanding_cost or 0))
-    painting_cost = Decimal(str(budget.painting_cost or 0))
-
-    # Calculate costs
-    electricity_cost = time_hours * (power_watts / Decimal("1000")) * electricity_price_kwh
-    amortization_cost = time_hours * (spare_parts_cost / lifespan_hours) if lifespan_hours > 0 else Decimal("0")
-    
-    # Fixed costs = amortization + electricity
-    fixed_costs = amortization_cost + electricity_cost
-    
-    # Price of printed piece = filament + fixed costs (before error margin)
-    printed_piece_price = filament_total + fixed_costs
-    
-    subtotal = filament_total + fixed_costs
-    subtotal_with_error = subtotal * (Decimal("1") + error_margin_percent / Decimal("100"))
-    post_processing_total = assembly_cost + sanding_cost + painting_cost
-    
-    # Extra costs = extra_costs + post_processing
-    extra_costs_total = extra_costs + post_processing_total
-    
-    total_before_margin = subtotal_with_error + extra_costs_total
-
-    # Margin multiplier
-    margin_multiplier = Decimal(str(budget.margin_multiplier or 1))
-    if budget.manual_price is not None:
-        final_price = Decimal(str(budget.manual_price))
-    else:
-        final_price = total_before_margin * margin_multiplier
-
-    return {
-        "filament_total": float(round(filament_total, 2)),
-        "electricity_cost": float(round(electricity_cost, 2)),
-        "amortization_cost": float(round(amortization_cost, 2)),
-        "fixed_costs": float(round(fixed_costs, 2)),
-        "printed_piece_price": float(round(printed_piece_price, 2)),
-        "subtotal": float(round(subtotal, 2)),
-        "subtotal_with_error": float(round(subtotal_with_error, 2)),
-        "post_processing_total": float(round(post_processing_total, 2)),
-        "extra_costs": float(round(extra_costs, 2)),
-        "extra_costs_total": float(round(extra_costs_total, 2)),
-        "total_before_margin": float(round(total_before_margin, 2)),
-        "final_price": float(round(final_price, 2)),
-        "assembly_cost": float(round(assembly_cost, 2)),
-        "sanding_cost": float(round(sanding_cost, 2)),
-        "painting_cost": float(round(painting_cost, 2)),
-        "margin_multiplier": float(margin_multiplier),
-        "error_margin_percent": float(error_margin_percent),
-        "total_grams": float(round(total_grams, 2)),
-        "total_hours": float(round(time_hours, 2)),
-    }
 
 
 def render_budget_breakdown_html(
@@ -392,51 +350,76 @@ def render_budget_breakdown_html(
     brand_color: str,
     ink_color: str,
     budget,
+    breakdown: dict,
     currency: str,
     order_category: str,
 ) -> str:
-    """Render budget breakdown table for customer email (totals only, no private details)."""
-    totals = _compute_budget_totals(budget)
+    """
+    Render budget breakdown table for customer email.
 
-    filament_total = totals["filament_total"]
-    fixed_costs = totals["fixed_costs"]
-    printed_piece_price = totals["printed_piece_price"]
-    extra_costs_total = totals["extra_costs_total"]
-    final_price = totals["final_price"]
-    margin_multiplier = totals["margin_multiplier"]
-    total_grams = totals["total_grams"]
-    total_hours = totals["total_hours"]
-    error_margin_percent = totals["error_margin_percent"]
+    Rows are derived from the canonical breakdown (same calculator as the
+    dashboard) so both views always show identical numbers: filament, a single
+    "Costos Fijos" line (electricity + amortization + error margin), the printed
+    piece total, extras, the subtotal, and the TOTAL (final price). Never
+    renders how the total was derived: no margin multiplier, margin type, or
+    margin annotation.
+    """
+    filament_total = round(float(breakdown["filament_total"]), 2)
+    piece_total = round(float(breakdown["subtotal_with_error"]), 2)
+    fixed_costs = round(piece_total - filament_total, 2)
+    extra_costs_total = round(
+        float(budget.extra_costs) + float(breakdown["post_processing_total"]), 2
+    )
+    subtotal = round(float(breakdown["total_before_margin"]), 2)
+    final_price = round(float(breakdown["final_price"]), 2)
 
+    raw_items = budget.filament_items or []
+    total_grams = sum(
+        float(item.get("grams", 0)) for item in (raw_items if isinstance(raw_items, list) else [])
+    )
+    if total_grams <= 0 and budget.manual_grams is not None:
+        total_grams = float(budget.manual_grams)
+    filament_label = "Filamento" if total_grams <= 0 else f"Filamento ({total_grams:.0f} g)"
+
+    # (label, value, emphasis): 'section' = running total of the printed piece,
+    # 'total' = the TOTAL (final price — the one 2px brand rule in this card)
     rows = [
-        ("Costos Fijos", format_currency(fixed_costs, currency)),
-        ("Peso del pedido", f"{total_grams:.0f} g"),
-        ("Precio de la pieza impresa", format_currency(printed_piece_price, currency)),
-        ("Costos Extra", format_currency(extra_costs_total, currency)),
-        (f"<strong>Costo Final</strong> ({margin_multiplier:.1f}x)", f"<strong>{format_currency(final_price, currency)}</strong>"),
+        (filament_label, format_currency(filament_total, currency), None),
+        ("Costos Fijos", format_currency(fixed_costs, currency), None),
+        ("Precio de la pieza impresa", format_currency(piece_total, currency), "section"),
+        ("Costos extra", format_currency(extra_costs_total, currency), None),
+        ("Subtotal", format_currency(subtotal, currency), None),
+        ("TOTAL", format_currency(final_price, currency), "total"),
     ]
 
-    # Card-style breakdown table
+    # Hairline card, mono tabular figures, 2px brand rule marks the TOTAL
     html_parts = [
         f"""
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 24px 0;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 24px 0 0; border: 1px solid {LINE}; border-radius: {RADIUS}; background-color: {SNOW}; overflow: hidden;">
             <tr>
-                <td style="background-color: #F9FAFB; border: 1px solid {brand_color}30; border-radius: 10px; padding: 24px;">
-                    <p style="margin: 0 0 20px; font-size: 16px; font-weight: 600; color: {ink_color};">Detalle del presupuesto</p>
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size: 15px; color: {ink_color}; line-height: 1.6;">
+                <td style="padding: 24px;">
+                    <p style="margin: 0 0 16px; font-family: {FONT_SANS}; font-size: {BODY_SIZE}; font-weight: 700; color: {ink_color};">Detalle del presupuesto</p>
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
         """
     ]
 
-    for i, (label, value) in enumerate(rows):
-        is_bold = label.startswith("<strong>") or value.startswith("<strong>")
-        clean_label = label.replace("<strong>", "").replace("</strong>", "")
-        clean_value = value.replace("<strong>", "").replace("</strong>", "")
-        font_weight = "600" if is_bold else "400"
-        border = "border-top: 1px solid #E5E7EB;" if i > 0 else ""
+    for i, (label, value, emphasis) in enumerate(rows):
+        if emphasis == "total":
+            border = f"border-top: 2px solid {brand_color};"
+            font_weight = "700"
+        elif emphasis == "section":
+            border = f"border-top: 1px solid {RULE};" if i > 0 else ""
+            font_weight = "600"
+        elif i > 0:
+            border = f"border-top: 1px solid {RULE};"
+            font_weight = "400"
+        else:
+            border = ""
+            font_weight = "400"
         html_parts.append(f"""
                     <tr style="{border}">
-                        <td style="padding: 12px 0; font-weight: {font_weight};">{clean_label}</td>
-                        <td style="padding: 12px 0; font-weight: {font_weight}; text-align: right; font-family: 'SF Mono', 'Fira Code', monospace;">{clean_value}</td>
+                        <td style="padding: 12px 0; font-family: {FONT_SANS}; font-size: {BODY_SIZE}; font-weight: {font_weight}; line-height: 1.5; color: {ink_color};">{label}</td>
+                        <td style="padding: 12px 0; font-family: {FONT_MONO}; font-size: {BODY_SIZE}; font-weight: {font_weight}; line-height: 1.5; text-align: right; font-variant-numeric: tabular-nums; color: {ink_color};">{value}</td>
                     </tr>
         """)
 
@@ -471,22 +454,22 @@ def render_product_cards_html(
         grand_total += line_total
 
         name = item.get("name", "Producto")
-        image_url = item.get("image_url")
+        image_url = _absolute_asset_url(item.get("image_url"), get_base_url())
 
         card_html = f"""
         <tr>
-            <td style="padding: 20px 0;">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 10px; overflow: hidden;">
+            <td colspan="2" style="padding: 8px 0;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: {PAPER}; border: 1px solid {LINE}; border-radius: {RADIUS}; overflow: hidden;">
                     <tr>
                         <td style="width: 96px; padding: 12px;">
-                            {f'<img src="{image_url}" alt="{name}" style="width: 72px; height: 72px; object-fit: cover; border-radius: 8px; display: block;" />' if image_url else f'<div style="width: 72px; height: 72px; background-color: #F3F4F6; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #9CA3AF; font-size: 11px;">Sin imagen</div>'}
+                            {f'<img src="{image_url}" alt="{name}" style="width: 72px; height: 72px; object-fit: cover; border-radius: {RADIUS_SM}; display: block;" />' if image_url else f'<div style="width: 72px; height: 72px; background-color: {CANVAS}; border-radius: {RADIUS_SM}; line-height: 72px; text-align: center; font-family: {FONT_SANS}; font-size: 12px; color: {INK_2};">Sin imagen</div>'}
                         </td>
                         <td style="padding: 12px 16px; vertical-align: top;">
-                            <p style="margin: 0 0 6px; font-size: 15px; font-weight: 600; color: {ink_color};">{name}</p>
-                            <p style="margin: 0 0 4px; font-size: 13px; color: #6B7280;">Cantidad: {qty}</p>
-                            <p style="margin: 0; font-size: 13px; color: #6B7280;">Precio unitario: {format_currency(unit_price, currency)}</p>
+                            <p style="margin: 0 0 8px; font-family: {FONT_SANS}; font-size: {BODY_SIZE}; font-weight: 600; line-height: 1.4; color: {ink_color};">{name}</p>
+                            <p style="margin: 0 0 4px; font-family: {FONT_SANS}; font-size: 14px; line-height: 1.5; color: {MUTED};">Cantidad: {qty}</p>
+                            <p style="margin: 0; font-family: {FONT_SANS}; font-size: 14px; line-height: 1.5; color: {MUTED};">Precio unitario: {format_currency(unit_price, currency)}</p>
                         </td>
-                        <td style="width: 140px; text-align: right; padding: 12px 16px; vertical-align: middle; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 15px; font-weight: 500; color: {ink_color};">
+                        <td width="150" align="right" style="text-align: right; padding: 12px 16px; vertical-align: middle; font-family: {FONT_MONO}; font-size: {BODY_SIZE}; font-weight: 500; font-variant-numeric: tabular-nums; color: {ink_color};">
                             {format_currency(line_total, currency)}
                         </td>
                     </tr>
@@ -496,22 +479,16 @@ def render_product_cards_html(
         """
         cards_html.append(card_html)
 
-    # Grand total row
+    # Grand total row — 2px brand rule marks the total, mono tabular figure
     total_row = f"""
     <tr>
-        <td style="padding: 24px 0 0;">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                    <td style="font-size: 16px; font-weight: 600; color: {ink_color};">Total del pedido</td>
-                    <td style="font-size: 20px; font-weight: 700; color: {brand_color}; text-align: right; font-family: 'SF Mono', 'Fira Code', monospace;">{format_currency(grand_total, currency)}</td>
-                </tr>
-            </table>
-        </td>
+        <td style="border-top: 2px solid {brand_color}; padding: 16px 0 0; font-family: {FONT_SANS}; font-size: {BODY_SIZE}; font-weight: 600; color: {ink_color};">Total del pedido</td>
+        <td align="right" style="border-top: 2px solid {brand_color}; padding: 16px 0 0; font-family: {FONT_MONO}; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; color: {ink_color};">{format_currency(grand_total, currency)}</td>
     </tr>
     """
 
     return f"""
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 24px 0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 24px 0 0;">
         {''.join(cards_html)}
         {total_row}
     </table>

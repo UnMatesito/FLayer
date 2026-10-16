@@ -2,7 +2,7 @@ import logging
 import smtplib
 from abc import ABC, abstractmethod
 from email.message import EmailMessage
-from typing import Any, Optional
+from typing import Optional
 
 from backend.config import settings
 from backend.models.budget import Budget
@@ -12,16 +12,24 @@ from backend.services.email_templates import (
     render_email_template,
     render_budget_breakdown_html,
     render_product_cards_html,
+    render_callout_html,
     work_type_display_name,
-    format_currency,
     brand_ink_light,
+    FONT_SANS,
+    BODY_SIZE,
 )
 from backend.services.storage_service import get_file_url
 
 
+def _order_subject_prefix(order: Order, customer_name: str | None) -> str:
+    """Customer-facing subject prefix: 'Pedido para <Name>' (falls back to the order id)."""
+    name = " ".join((customer_name or "").split())
+    return f"Pedido para {name}" if name else f"Pedido {order.id}"
+
+
 class EmailService(ABC):
     @abstractmethod
-    async def send_order_received(self, order: Order, to: str, user: User) -> None:
+    async def send_order_received(self, order: Order, to: str, user: User, customer_name: str | None = None) -> None:
         ...
 
     @abstractmethod
@@ -29,11 +37,11 @@ class EmailService(ABC):
         ...
 
     @abstractmethod
-    async def send_order_status_change(self, order: Order, new_status: str, to: str, user: User) -> None:
+    async def send_order_status_change(self, order: Order, new_status: str, to: str, user: User, customer_name: str | None = None) -> None:
         ...
 
     @abstractmethod
-    async def send_status_change_with_budget(self, order: Order, new_status: str, budget: Budget, to: str, user: User) -> None:
+    async def send_status_change_with_budget(self, order: Order, new_status: str, budget: Budget, to: str, user: User, customer_name: str | None = None, breakdown: dict | None = None) -> None:
         ...
 
 
@@ -64,12 +72,17 @@ class SmtpEmailService(EmailService):
         return True
 
     def _get_logo_url(self, user: User) -> Optional[str]:
-        """Generate absolute logo URL from user's logo_path."""
+        """Return the logo path (absolutised against the public base URL at render time)."""
         if user.logo_path:
-            return get_file_url(user.logo_path, cache_bust=True)
+            try:
+                return get_file_url(user.logo_path, cache_bust=True)
+            except OSError:
+                # File removed from disk — fall back to the default mark instead of failing the send
+                self._logger.warning("Logo file missing on disk for user %s: %s", user.id, user.logo_path)
+                return None
         return None
 
-    async def send_order_received(self, order: Order, to: str, user: User) -> None:
+    async def send_order_received(self, order: Order, to: str, user: User, customer_name: str | None = None) -> None:
         brand_color = user.primary_color or "#E66B2E"
         business_name = user.business_name or "Flayer"
         logo_url = self._get_logo_url(user)
@@ -94,7 +107,7 @@ class SmtpEmailService(EmailService):
                 currency=currency,
             )
             work_type_label = "Productos"
-            message = f"Tu pedido de productos ha sido recibido y está siendo procesado."
+            message = "Tu pedido de productos ha sido recibido y está siendo procesado."
         else:
             # Print order: show work type and services
             work_type_label = work_type_display_name(order.work_type)
@@ -120,7 +133,7 @@ class SmtpEmailService(EmailService):
             preheader=f"Pedido {order.id} recibido — {business_name}",
         )
 
-        self._safe_send(to, f"Pedido {order.id} recibido", html_body, text_body)
+        self._safe_send(to, f"{_order_subject_prefix(order, customer_name)} recibido", html_body, text_body)
 
     async def send_otp(self, to: str, code: str) -> None:
         # OTP emails remain simple and unbranded for security
@@ -139,7 +152,7 @@ class SmtpEmailService(EmailService):
         )
         self._send(msg)
 
-    async def send_order_status_change(self, order: Order, new_status: str, to: str, user: User) -> None:
+    async def send_order_status_change(self, order: Order, new_status: str, to: str, user: User, customer_name: str | None = None) -> None:
         brand_color = user.primary_color or "#E66B2E"
         business_name = user.business_name or "Flayer"
         logo_url = self._get_logo_url(user)
@@ -175,10 +188,14 @@ class SmtpEmailService(EmailService):
             preheader=f"Pedido {order.id}: {label} — {business_name}",
         )
 
-        self._safe_send(to, f"Pedido {order.id} — {label}", html_body, text_body)
+        self._safe_send(to, f"{_order_subject_prefix(order, customer_name)} — {label}", html_body, text_body)
 
-    async def send_status_change_with_budget(self, order: Order, new_status: str, budget: Budget, to: str, user: User) -> None:
-        """Send combined status change + budget breakdown email for quoting → printing transition."""
+    async def send_status_change_with_budget(self, order: Order, new_status: str, budget: Budget, to: str, user: User, customer_name: str | None = None, breakdown: dict | None = None) -> None:
+        """Send combined status change + budget breakdown email for quoting → printing transition.
+
+        `breakdown` is the canonical budget breakdown (compute_budget_breakdown),
+        so the email shows exactly the same numbers as the dashboard.
+        """
         brand_color = user.primary_color or "#E66B2E"
         business_name = user.business_name or "Flayer"
         logo_url = self._get_logo_url(user)
@@ -194,24 +211,27 @@ class SmtpEmailService(EmailService):
         label = status_labels.get(new_status, new_status)
         message = status_messages.get(new_status, f"El estado de tu pedido cambió a {label}.")
 
+        if breakdown is None:
+            raise ValueError("send_status_change_with_budget requires the canonical budget breakdown")
+
         # Render budget breakdown (customer-facing totals only)
         budget_html = render_budget_breakdown_html(
             brand_color=brand_color,
             ink_color=brand_ink_light(brand_color),
             budget=budget,
+            breakdown=breakdown,
             currency=currency,
             order_category=order.order_category,
         )
 
         # Combine status message + budget breakdown
+        ink = brand_ink_light(brand_color)
         extra_content = f"""
-        <p style="margin: 0 0 16px; font-size: 16px; color: {brand_ink_light(brand_color)}; line-height: 1.6;">
+        <p style="margin: 0 0 20px; font-family: {FONT_SANS}; font-size: {BODY_SIZE}; line-height: 1.6; color: {ink};">
             {message}
         </p>
         {budget_html}
-        <p style="margin: 24px 0 0; padding: 16px; background-color: {brand_color}15; border-radius: 8px; border: 1px solid {brand_color}40; font-size: 14px; color: {brand_color}; font-weight: 500;">
-            Tu pedido ya está en cola de impresión. Te notificaremos cuando esté listo.
-        </p>
+        {render_callout_html("Tu pedido ya está en cola de impresión. Te notificaremos cuando esté listo.", ink)}
         """
 
         html_body, text_body = render_email_template(
@@ -227,7 +247,7 @@ class SmtpEmailService(EmailService):
             preheader=f"Pedido {order.id}: {label} + Presupuesto — {business_name}",
         )
 
-        self._safe_send(to, f"Pedido {order.id} — {label} + Presupuesto", html_body, text_body)
+        self._safe_send(to, f"{_order_subject_prefix(order, customer_name)} — {label} + Presupuesto", html_body, text_body)
 
 
 email_service: EmailService = SmtpEmailService()

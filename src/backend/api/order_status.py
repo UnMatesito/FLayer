@@ -1,5 +1,4 @@
 import logging
-from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -23,6 +22,7 @@ from backend.schemas.order_status import (
     StatusUpdateResponse,
     VALID_TRANSITIONS,
 )
+from backend.services.budget_service import compute_budget_breakdown
 from backend.services.email_service import email_service
 from backend.services.product_stock_service import product_stock_service
 from backend.services.printer_queue_service import printer_queue_service
@@ -231,13 +231,21 @@ async def update_order_status(
             )
             latest_budget = budget_result.scalar_one_or_none()
             if latest_budget:
-                await email_service.send_status_change_with_budget(order, new_status, latest_budget, customer.email, current_user)
+                breakdown = await compute_budget_breakdown(db, latest_budget)
+                await email_service.send_status_change_with_budget(
+                    order, new_status, latest_budget, customer.email, current_user,
+                    customer.name, breakdown,
+                )
             else:
                 # Fallback: just status change email if no budget found (shouldn't happen due to budget gate)
-                await email_service.send_order_status_change(order, new_status, customer.email, current_user)
+                await email_service.send_order_status_change(
+                    order, new_status, customer.email, current_user, customer.name,
+                )
         else:
             # Regular status change email for all other transitions
-            await email_service.send_order_status_change(order, new_status, customer.email, current_user)
+            await email_service.send_order_status_change(
+                order, new_status, customer.email, current_user, customer.name,
+            )
 
     return order
 

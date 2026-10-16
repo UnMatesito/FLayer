@@ -26,7 +26,7 @@ from backend.schemas.budget import (
 )
 from backend.services.budget_service import (
     budget_calculator,
-    calculate_breakdown,
+    compute_budget_breakdown,
     get_budget_parameters,
     resolve_machine_params,
 )
@@ -135,43 +135,7 @@ async def _build_budget_response(
     raw: list[dict] = list(filament_items) if isinstance(filament_items, list) else []
 
     if breakdown is None:
-        currency = budget.currency
-        params = await get_budget_parameters(db, user_id, currency)
-        electricity_price_kwh = (
-            Decimal(str(budget.electricity_price_kwh))
-            if budget.electricity_price_kwh is not None
-            else params["electricity_price_kwh"]
-        )
-        if budget.power_watts is not None:
-            machine = {
-                "power_watts": Decimal(str(budget.power_watts)),
-                "lifespan_hours": Decimal(str(budget.lifespan_hours)),
-                "spare_parts_cost": Decimal(str(budget.spare_parts_cost)),
-            }
-        else:
-            machine = resolve_machine_params(None, currency)
-
-        manual_cost = Decimal(str(budget.manual_filament_cost)) if budget.manual_filament_cost is not None else None
-        manual_price = Decimal(str(budget.manual_price)) if budget.manual_price is not None else None
-        breakdown = calculate_breakdown(
-            filament_items=raw,
-            manual_filament_cost=manual_cost,
-            hours=budget.hours,
-            minutes=budget.minutes,
-            extra_costs=Decimal(str(budget.extra_costs)),
-            assembly_cost=Decimal(str(budget.assembly_cost)),
-            sanding_cost=Decimal(str(budget.sanding_cost)),
-            painting_cost=Decimal(str(budget.painting_cost)),
-            margin_type=budget.margin_type,
-            margin_multiplier=Decimal(str(budget.margin_multiplier)),
-            manual_price=manual_price,
-            currency=currency,
-            electricity_price_kwh=electricity_price_kwh,
-            error_margin_percent=Decimal(str(budget.error_margin_percent)),
-            power_watts=machine["power_watts"],
-            lifespan_hours=machine["lifespan_hours"],
-            spare_parts_cost=machine["spare_parts_cost"],
-        )
+        breakdown = await compute_budget_breakdown(db, budget)
 
     return {
         "id": budget.id,
