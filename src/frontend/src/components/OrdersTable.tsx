@@ -76,6 +76,7 @@ function StatusCell({ order, transitions }: StatusCellProps) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['order', order.id] });
+      queryClient.invalidateQueries({ queryKey: ['order-history', order.id] });
       setEditing(false);
       feedback.success('Estado actualizado');
     },

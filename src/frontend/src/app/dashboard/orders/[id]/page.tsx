@@ -65,6 +65,7 @@ export default function OrderDetailPage() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['order', id] });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['order-history', id] });
       queryClient.invalidateQueries({ queryKey: ['printer-queue'] });
       queryClient.invalidateQueries({ queryKey: ['printer-queue', 'eligible-orders'] });
       setPrinterDialogOpen(false);
