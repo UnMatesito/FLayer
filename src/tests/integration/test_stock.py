@@ -34,21 +34,23 @@ def test_create_filament_duplicate_color_name_and_brand(client, auth_headers, te
             "color_name": test_filament.color_name,
             "color_hex": "#000000",
             "brand": test_filament.brand,
-            "filament_type": "PLA",
+            "filament_type": test_filament.filament_type,
             "weight_grams": 500.00,
             "price_per_kg": 30.00,
         },
         headers=auth_headers,
     )
     assert response.status_code == 409
-    assert "already exists" in response.json()["detail"].lower()
+    detail = response.json()["detail"].lower()
+    assert "already exists" in detail
+    assert "type" in detail
 
 def test_create_filament_same_name_different_brand_allowed(client, auth_headers, db_session, test_user):
     from tests.factories.stock_factories import FilamentFactory
 
     existing = FilamentFactory.create(
         session=db_session, color_name="Red PLA", brand="SUNLU",
-        user_id=test_user.id,
+        user_id=test_user.id, filament_type="PLA",
     )
 
     response = client.post(
@@ -66,6 +68,76 @@ def test_create_filament_same_name_different_brand_allowed(client, auth_headers,
     data = response.json()
     assert data["color_name"] == "Red PLA"
     assert data["brand"] == "eSUN"
+
+
+def test_create_filament_same_name_and_brand_different_type_allowed(
+    client, auth_headers, test_filament
+):
+    other_type = "PETG" if test_filament.filament_type != "PETG" else "TPU"
+    response = client.post(
+        "/api/filaments",
+        json={
+            "color_name": test_filament.color_name,
+            "color_hex": test_filament.color_hex,
+            "brand": test_filament.brand,
+            "filament_type": other_type,
+            "weight_grams": 750.00,
+            "price_per_kg": 28.00,
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 201
+    data = response.json()
+    assert data["color_name"] == test_filament.color_name
+    assert data["brand"] == test_filament.brand
+    assert data["filament_type"] == other_type
+
+
+def test_update_filament_to_duplicate_rejected(client, auth_headers, db_session, test_user, test_filament):
+    from tests.factories.stock_factories import FilamentFactory
+
+    other = FilamentFactory.create(
+        session=db_session,
+        user_id=test_user.id,
+        color_name="Conflicting Name",
+        brand="eSUN",
+        filament_type="PETG",
+    )
+
+    response = client.patch(
+        f"/api/filaments/{test_filament.id}",
+        json={
+            "color_name": other.color_name,
+            "brand": other.brand,
+            "filament_type": other.filament_type,
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 409
+    assert "already exists" in response.json()["detail"].lower()
+
+
+def test_update_filament_to_same_name_different_type_allowed(
+    client, auth_headers, db_session, test_user, test_filament
+):
+    from tests.factories.stock_factories import FilamentFactory
+
+    other_type = "PETG" if test_filament.filament_type != "PETG" else "TPU"
+    other = FilamentFactory.create(
+        session=db_session,
+        user_id=test_user.id,
+        color_name=test_filament.color_name,
+        brand=test_filament.brand,
+        filament_type=other_type,
+    )
+
+    response = client.patch(
+        f"/api/filaments/{other.id}",
+        json={"color_name": "Renamed Color"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["color_name"] == "Renamed Color"
 
 
 def test_list_filaments_active_only(client, auth_headers, db_session, test_user):

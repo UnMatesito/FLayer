@@ -7,6 +7,8 @@ WHEN he fills in the filament form (color name, color hex, type, weight in grams
     price per kg, minimum stock warning) and submits
 THEN a new `filaments` record is created
 AND the filament appears in the filament list
+AND a duplicate with the same color name, brand and type is rejected with 409
+AND the same color name and brand is allowed when the type differs
 
 ## R2. List filaments
 

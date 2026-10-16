@@ -44,6 +44,30 @@ router = APIRouter()
 
 ITEM_TYPE_LABELS = {"product": "Producto", "filament": "Filamento", "supply": "Insumo"}
 
+DUPLICATE_FILAMENT_DETAIL = (
+    "A filament with this color name, brand and type already exists"
+)
+
+
+async def _duplicate_filament_exists(
+    db: AsyncSession,
+    user_id: UUID,
+    color_name: str,
+    brand: str,
+    filament_type: str,
+    exclude_id: UUID | None = None,
+) -> bool:
+    query = select(Filament.id).where(
+        Filament.user_id == user_id,
+        Filament.color_name == color_name,
+        Filament.brand == brand,
+        Filament.filament_type == filament_type,
+    )
+    if exclude_id is not None:
+        query = query.where(Filament.id != exclude_id)
+    result = await db.execute(query)
+    return result.scalar_one_or_none() is not None
+
 
 @router.get("/api/filaments", response_model=list[FilamentResponse])
 async def list_filaments(
@@ -65,17 +89,12 @@ async def create_filament(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Filament:
-    existing = await db.execute(
-        select(Filament).where(
-            Filament.user_id == current_user.id,
-            Filament.color_name == body.color_name,
-            Filament.brand == body.brand,
-        )
-    )
-    if existing.scalar_one_or_none() is not None:
+    if await _duplicate_filament_exists(
+        db, current_user.id, body.color_name, body.brand, body.filament_type
+    ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="A filament with this color name and brand already exists",
+            detail=DUPLICATE_FILAMENT_DETAIL,
         )
 
     filament = Filament(
@@ -131,6 +150,22 @@ async def update_filament(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Filament not found")
 
     update_data = body.model_dump(exclude_unset=True)
+    color_name = update_data.get("color_name", filament.color_name)
+    brand = update_data.get("brand", filament.brand)
+    filament_type = update_data.get("filament_type", filament.filament_type)
+    if await _duplicate_filament_exists(
+        db,
+        current_user.id,
+        color_name,
+        brand,
+        filament_type,
+        exclude_id=filament.id,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=DUPLICATE_FILAMENT_DETAIL,
+        )
+
     for key, value in update_data.items():
         setattr(filament, key, value)
 

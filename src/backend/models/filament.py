@@ -40,5 +40,11 @@ class Filament(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("user_id", "color_name", "brand", name="uq_filament_user_color_brand"),
+        UniqueConstraint(
+            "user_id",
+            "color_name",
+            "brand",
+            "filament_type",
+            name="uq_filament_user_color_brand_type",
+        ),
     )

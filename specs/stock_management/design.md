@@ -20,7 +20,7 @@
 
 Indexes:
 - `(user_id, is_active)` — filtered active filaments per tenant
-- `(user_id, color_name)` — unique per tenant (no duplicate color names)
+- `(user_id, color_name, brand, filament_type)` — unique per tenant (same name + brand allowed only once per material/type)
 
 ### `stock_movements` (new) — Immutable audit log
 

@@ -9,6 +9,7 @@
 - [x] Migration: add `supplies` table (R4, R5)
 - [x] Migration: add `filament_id` and `grams_estimated` columns to `orders` table (R6)
 - [x] SQLAlchemy models: `Filament`, `StockMovement`, `Supply` (R1–R12)
+- [x] Migration 024: uniqueness on `filaments` = `user_id + color_name + brand + filament_type` (R1)
 - [x] Pydantic schemas: `FilamentCreate`, `FilamentResponse`, `FilamentAdjustRequest`, `FilamentAdjustResponse`, `SupplyCreate`, `SupplyResponse`, `StockMovementResponse`, `StockMovementFilter`, `LowStockResponse` (R1–R12)
 
 ### Filament CRUD Endpoints
@@ -90,7 +91,11 @@
 ### Unit / Integration — Backend
 
 - [x] `test_create_filament_valid` (R1)
-- [x] `test_create_filament_duplicate_color_name` — 409 (R1)
+- [x] `test_create_filament_duplicate_color_name_and_brand` — 409 when name, brand and type match (R1)
+- [x] `test_create_filament_same_name_different_brand_allowed` — 201 (R1)
+- [x] `test_create_filament_same_name_and_brand_different_type_allowed` — 201 (R1)
+- [x] `test_update_filament_to_duplicate_rejected` — 409 (R1)
+- [x] `test_update_filament_to_same_name_different_type_allowed` — 200 (R1)
 - [x] `test_list_filaments_active_only` (R2)
 - [x] `test_filament_weight_adjust_positive` (R3)
 - [x] `test_filament_weight_adjust_negative` (R3)
