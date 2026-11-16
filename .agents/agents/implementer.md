@@ -13,6 +13,35 @@ Local model — limited context. Read minimally:
 
 Never load `docs/architecture_full.md`, `progress/archive/`, or entire directories.
 
+## Coding baselines (always apply)
+
+Standing constraints derived from the 2026-11 cleanup. Treat them as context, not
+suggestions.
+
+- **Single source of truth.** One map/dataclass per concept, keyed by variant;
+  derive secondary sets/maps from it. No parallel `*_ARS`/`*_USD` tables or
+  duplicated literals.
+- **Thin routers, service-owned logic.** Auth/token/ownership/stock logic lives
+  in `services/*`, decodes once per request, and uses domain-named methods
+  (`deduct_filament`, `adjust_product`). One service instance; no
+  `@staticmethod` utility classes.
+- **Schemas define writes.** PATCH iterates `model_dump(exclude_unset=True)`;
+  never hand-maintain field-by-field update chains.
+- **Migrations define schema.** Every table/column change gets an Alembic
+  revision; `alembic/env.py` imports `backend.models`; no `create_all` or
+  startup seeding.
+- **Seeds are idempotent.** Use `_ensure_*` for reference rows, skip existing
+  demo data, one commit, report counts; safe to run on every `make dev`.
+- **Typed, explicit code.** Type hints on helpers, frozen dataclasses for
+  config, no `Any`/nested dict soup; delete dead code instead of keeping
+  parallel paths.
+- **Refactors preserve behavior.** Same status codes, messages, and API shapes;
+  full suites must pass; report pre-existing failures instead of masking them.
+- **Frontend tests mirror source.** `src/frontend/tests/{app,components}/...`,
+  `@/` imports, Vitest `include` limited to `tests/**`.
+- **Never edit generated files.** Revert `next-env.d.ts`, `*.tsbuildinfo`; stage
+  only intended files.
+
 ## Before starting
 
 1. Read `specs/<feature>/tasks.md`

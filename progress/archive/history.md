@@ -528,3 +528,19 @@ Verified: 272 backend tests pass; frontend 101/102 (same pre-existing
 pre-existing E712/F821/F401 warnings in untouched files.
 
 Output: one commit (`refactor: codebase - …`).
+
+## Session 33 — 2026-11-15
+
+**Feature:** `codebase` (agent guidance — no SDD cycle)
+**Transition:** maintenance session, docs-only commit
+
+`implementer`:
+- Added a `Coding baselines (always apply)` section to
+  `.agents/agents/implementer.md`, loaded with the context-efficiency rules.
+  Captures the standing conventions from the cleanup commit: single source of
+  truth, thin routers/service-owned logic, schema-driven writes, migrations
+  over startup `create_all`, idempotent seeds, typed code with no dead/parallel
+  paths, behavior-preserving refactors, mirrored frontend test layout, and no
+  edits to generated files.
+
+Output: one commit (`docs: codebase - …`).
