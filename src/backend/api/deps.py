@@ -1,89 +1,63 @@
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
-from jose import JWTError, jwt
+from jose import JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.config import settings
 from backend.database import get_db
 from backend.models.user import User
-
-COOKIE_KEY = "access_token"
-
-
-async def _get_token(request: Request) -> str | None:
-    token = request.cookies.get(COOKIE_KEY)
-    if token:
-        return token
-    auth_header = request.headers.get("Authorization", "")
-    if auth_header.startswith("Bearer "):
-        return auth_header[7:]
-    return None
+from backend.services.token_service import decode_access_token, get_token_from_request
 
 
-async def _decode_user(token: str, db: AsyncSession) -> User:
+def _unauthorized(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
+
+
+def _decode_payload(token: str) -> dict:
     try:
-        payload = jwt.decode(
-            token, settings.secret_key, algorithms=[settings.jwt_algorithm]
-        )
-        user_id = payload.get("sub")
-        if user_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid token",
-            )
+        return decode_access_token(token)
     except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token",
-        )
+        raise _unauthorized("Invalid token")
 
-    result = await db.execute(select(User).where(User.id == UUID(user_id)))
+
+async def _get_user_from_payload(payload: dict, db: AsyncSession) -> User:
+    user_id = payload.get("sub")
+    if user_id is None:
+        raise _unauthorized("Invalid token")
+
+    try:
+        user_uuid = UUID(user_id)
+    except (TypeError, ValueError):
+        raise _unauthorized("Invalid token")
+
+    result = await db.execute(select(User).where(User.id == user_uuid))
     user = result.scalar_one_or_none()
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found",
-        )
+        raise _unauthorized("User not found")
     return user
+
+
+def _get_required_token(request: Request) -> str:
+    token = get_token_from_request(request)
+    if token is None:
+        raise _unauthorized("Not authenticated")
+    return token
 
 
 async def get_current_user(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    token = await _get_token(request)
-    if token is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
-        )
-    return await _decode_user(token, db)
+    payload = _decode_payload(_get_required_token(request))
+    return await _get_user_from_payload(payload, db)
 
 
 async def get_verified_user(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    token = await _get_token(request)
-    if token is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
-        )
-    try:
-        payload = jwt.decode(
-            token, settings.secret_key, algorithms=[settings.jwt_algorithm]
-        )
-        if not payload.get("otp_verified"):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="OTP not verified",
-            )
-    except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token",
-        )
-    return await _decode_user(token, db)
+    payload = _decode_payload(_get_required_token(request))
+    if not payload.get("otp_verified"):
+        raise _unauthorized("OTP not verified")
+    return await _get_user_from_payload(payload, db)

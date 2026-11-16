@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeApiError, normalizeBudgetMarginError } from './error-normalizer';
+import { normalizeApiError, normalizeBudgetMarginError } from '@/app/error-normalizer';
 
 describe('normalizeApiError', () => {
   it('formats common API and thrown error shapes without object serialization', () => {

@@ -48,7 +48,7 @@ function movements(overrides: Partial<PaginatedUnifiedMovements> = {}): Paginate
 
 async function renderMovementsPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { default: MovementsPage } = await import('./page');
+  const { default: MovementsPage } = await import('@/app/dashboard/stock/movements/page');
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={buildTheme(null)}>

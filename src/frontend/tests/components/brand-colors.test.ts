@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brandAtmosphere, toHsl, normalizeHex } from './brand-colors';
+import { brandAtmosphere, toHsl, normalizeHex } from '@/components/brand-colors';
 
 function luminance(hex: string): number {
   const value = hex.replace('#', '');

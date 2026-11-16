@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import NotFound from './not-found';
-import DashboardError from './dashboard/error';
-import GlobalError from './global-error';
-import { DashboardUnavailableState } from './dashboard/unavailable-state';
+import NotFound from '@/app/not-found';
+import DashboardError from '@/app/dashboard/error';
+import GlobalError from '@/app/global-error';
+import { DashboardUnavailableState } from '@/app/dashboard/unavailable-state';
 
 describe('dashboard error states', () => {
   it('R18 renders Spanish 404 copy with safe dashboard navigation and no raw object text', () => {

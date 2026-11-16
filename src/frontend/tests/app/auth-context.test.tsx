@@ -1,15 +1,15 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import * as api from './api';
-import { applyFavicon, AuthProvider, useAuth } from './auth-context';
+import * as api from '@/app/api';
+import { applyFavicon, AuthProvider, useAuth } from '@/app/auth-context';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => currentPath,
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-vi.mock('./api', () => ({
+vi.mock('@/app/api', () => ({
   fetchMe: vi.fn().mockResolvedValue({
     id: 'u1',
     email: 'maker@example.com',

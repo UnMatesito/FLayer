@@ -104,7 +104,7 @@ async function renderPage(orderOverrides: Partial<OrderDetail> = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const { default: OrderDetailPage } = await import('./page');
+  const { default: OrderDetailPage } = await import('@/app/dashboard/orders/[id]/page');
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={buildTheme(null)}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import HomePage from './page';
+import HomePage from '@/app/page';
 
 describe('HomePage', () => {
   it('R12 exposes registration from the public landing page and preserves dashboard access', () => {

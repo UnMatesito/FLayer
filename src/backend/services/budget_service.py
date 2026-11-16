@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -12,34 +13,42 @@ from backend.models.filament import Filament
 
 logger = logging.getLogger(__name__)
 
-SEED_PARAMETERS_ARS = {
-    "electricity_price_kwh": Decimal("140.00"),
-    "error_margin_percent": Decimal("5.00"),
-}
 
-SEED_PARAMETERS_USD = {
-    "electricity_price_kwh": Decimal("0.15"),
-    "error_margin_percent": Decimal("5.00"),
-}
+@dataclass(frozen=True)
+class CurrencyDefaults:
+    electricity_price_kwh: Decimal
+    machine_cost: Decimal
+    machine_lifespan_hours: Decimal = Decimal("5000")
+    machine_wattage: Decimal = Decimal("120")
+    error_margin_percent: Decimal = Decimal("5.00")
 
-SEED_PARAMETERS_EUR = {
-    "electricity_price_kwh": Decimal("0.25"),
-    "error_margin_percent": Decimal("5.00"),
-}
 
-SEED_PARAMETERS_BRL = {
-    "electricity_price_kwh": Decimal("0.80"),
-    "error_margin_percent": Decimal("5.00"),
-}
-
-SEED_PARAMETERS_GBP = {
-    "electricity_price_kwh": Decimal("0.25"),
-    "error_margin_percent": Decimal("5.00"),
-}
-
-SEED_PARAMETERS_MXN = {
-    "electricity_price_kwh": Decimal("2.50"),
-    "error_margin_percent": Decimal("5.00"),
+CURRENCY_DEFAULTS: dict[str, CurrencyDefaults] = {
+    "ARS": CurrencyDefaults(
+        electricity_price_kwh=Decimal("140.00"),
+        machine_cost=Decimal("150000.00"),
+        machine_lifespan_hours=Decimal("4320"),
+    ),
+    "USD": CurrencyDefaults(
+        electricity_price_kwh=Decimal("0.15"),
+        machine_cost=Decimal("400.00"),
+    ),
+    "EUR": CurrencyDefaults(
+        electricity_price_kwh=Decimal("0.25"),
+        machine_cost=Decimal("400.00"),
+    ),
+    "BRL": CurrencyDefaults(
+        electricity_price_kwh=Decimal("0.80"),
+        machine_cost=Decimal("2200.00"),
+    ),
+    "GBP": CurrencyDefaults(
+        electricity_price_kwh=Decimal("0.25"),
+        machine_cost=Decimal("320.00"),
+    ),
+    "MXN": CurrencyDefaults(
+        electricity_price_kwh=Decimal("2.50"),
+        machine_cost=Decimal("8000.00"),
+    ),
 }
 
 MARGIN_PRESETS: dict[str, Decimal] = {
@@ -51,68 +60,9 @@ MARGIN_PRESETS: dict[str, Decimal] = {
     "keychain": Decimal("5.00"),
 }
 
-MACHINE_DEFAULTS_ARS = {
-    "machine_wattage": Decimal("120"),
-    "machine_cost": Decimal("150000.00"),
-    "machine_lifespan_hours": Decimal("4320"),
-}
 
-MACHINE_DEFAULTS_USD = {
-    "machine_wattage": Decimal("120"),
-    "machine_cost": Decimal("400.00"),
-    "machine_lifespan_hours": Decimal("5000"),
-}
-
-MACHINE_DEFAULTS_EUR = {
-    "machine_wattage": Decimal("120"),
-    "machine_cost": Decimal("400.00"),
-    "machine_lifespan_hours": Decimal("5000"),
-}
-
-MACHINE_DEFAULTS_BRL = {
-    "machine_wattage": Decimal("120"),
-    "machine_cost": Decimal("2200.00"),
-    "machine_lifespan_hours": Decimal("5000"),
-}
-
-MACHINE_DEFAULTS_GBP = {
-    "machine_wattage": Decimal("120"),
-    "machine_cost": Decimal("320.00"),
-    "machine_lifespan_hours": Decimal("5000"),
-}
-
-MACHINE_DEFAULTS_MXN = {
-    "machine_wattage": Decimal("120"),
-    "machine_cost": Decimal("8000.00"),
-    "machine_lifespan_hours": Decimal("5000"),
-}
-
-SEED_PARAMETERS: dict[str, dict[str, Decimal]] = {
-    "ARS": SEED_PARAMETERS_ARS,
-    "USD": SEED_PARAMETERS_USD,
-    "EUR": SEED_PARAMETERS_EUR,
-    "BRL": SEED_PARAMETERS_BRL,
-    "GBP": SEED_PARAMETERS_GBP,
-    "MXN": SEED_PARAMETERS_MXN,
-}
-
-MACHINE_DEFAULTS: dict[str, dict[str, Decimal]] = {
-    "ARS": MACHINE_DEFAULTS_ARS,
-    "USD": MACHINE_DEFAULTS_USD,
-    "EUR": MACHINE_DEFAULTS_EUR,
-    "BRL": MACHINE_DEFAULTS_BRL,
-    "GBP": MACHINE_DEFAULTS_GBP,
-    "MXN": MACHINE_DEFAULTS_MXN,
-}
-
-CONFIGURABLE_KEYS = frozenset({
-    "electricity_price_kwh",
-    "error_margin_percent",
-})
-
-
-def _get_machine_defaults(currency: str) -> dict[str, Decimal]:
-    return MACHINE_DEFAULTS.get(currency, MACHINE_DEFAULTS_ARS)
+def _get_currency_defaults(currency: str) -> CurrencyDefaults:
+    return CURRENCY_DEFAULTS.get(currency, CURRENCY_DEFAULTS["ARS"])
 
 
 async def get_budget_parameters(
@@ -134,12 +84,12 @@ async def get_budget_parameters(
     row = result.scalar_one_or_none()
 
     if row is None:
-        seed = SEED_PARAMETERS.get(currency, SEED_PARAMETERS_ARS)
+        defaults = _get_currency_defaults(currency)
         row = BudgetParameters(
             user_id=user_id,
             currency=currency,
-            electricity_price_kwh=seed["electricity_price_kwh"],
-            error_margin_percent=seed["error_margin_percent"],
+            electricity_price_kwh=defaults.electricity_price_kwh,
+            error_margin_percent=defaults.error_margin_percent,
             is_default=True,
         )
         db.add(row)
@@ -172,22 +122,22 @@ def resolve_machine_params(
     Each profile field that is NULL (or no printer at all) falls back to the
     currency default. Returns the resolved values as Decimals.
     """
-    defaults = _get_machine_defaults(currency)
+    defaults = _get_currency_defaults(currency)
     return {
         "power_watts": (
             Decimal(str(printer.power_watts))
             if printer is not None and printer.power_watts is not None
-            else defaults["machine_wattage"]
+            else defaults.machine_wattage
         ),
         "lifespan_hours": (
             Decimal(str(printer.lifespan_hours))
             if printer is not None and printer.lifespan_hours is not None
-            else defaults["machine_lifespan_hours"]
+            else defaults.machine_lifespan_hours
         ),
         "spare_parts_cost": (
             Decimal(str(printer.spare_parts_cost))
             if printer is not None and printer.spare_parts_cost is not None
-            else defaults["machine_cost"]
+            else defaults.machine_cost
         ),
     }
 

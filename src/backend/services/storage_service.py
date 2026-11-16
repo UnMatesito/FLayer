@@ -1,26 +1,45 @@
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import UploadFile
 
 UPLOAD_DIR = Path("uploads")
-ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
-FAVICON_CONTENT_TYPES = ALLOWED_CONTENT_TYPES | {
-    "image/svg+xml",
-    "image/x-icon",
-    "image/vnd.microsoft.icon",
-    "image/gif",
-    "image/avif",
-}
 MAX_FILE_SIZE = 10 * 1024 * 1024
 
 
+@dataclass(frozen=True)
+class ContentTypeSpec:
+    extension: str
+    favicon_only: bool = False
+
+
+ALLOWED_CONTENT_TYPES: dict[str, ContentTypeSpec] = {
+    "image/jpeg": ContentTypeSpec(".jpg"),
+    "image/png": ContentTypeSpec(".png"),
+    "image/webp": ContentTypeSpec(".webp"),
+    "image/svg+xml": ContentTypeSpec(".svg", favicon_only=True),
+    "image/x-icon": ContentTypeSpec(".ico", favicon_only=True),
+    "image/vnd.microsoft.icon": ContentTypeSpec(".ico", favicon_only=True),
+    "image/gif": ContentTypeSpec(".gif", favicon_only=True),
+    "image/avif": ContentTypeSpec(".avif", favicon_only=True),
+}
+
+
+def _allowed_content_types(*, favicon: bool) -> set[str]:
+    return {
+        content_type
+        for content_type, spec in ALLOWED_CONTENT_TYPES.items()
+        if favicon or not spec.favicon_only
+    }
+
+
 def validate_image(file: UploadFile) -> None:
-    _validate_upload(file, ALLOWED_CONTENT_TYPES)
+    _validate_upload(file, _allowed_content_types(favicon=False))
 
 
 def validate_favicon(file: UploadFile) -> None:
-    _validate_upload(file, FAVICON_CONTENT_TYPES)
+    _validate_upload(file, _allowed_content_types(favicon=True))
 
 
 def _validate_upload(file: UploadFile, allowed: set[str]) -> None:
@@ -97,14 +116,5 @@ def get_file_url(path: str, *, cache_bust: bool = False) -> str | None:
 
 
 def _ext_from_content_type(content_type: str | None) -> str:
-    mapping = {
-        "image/jpeg": ".jpg",
-        "image/png": ".png",
-        "image/webp": ".webp",
-        "image/svg+xml": ".svg",
-        "image/x-icon": ".ico",
-        "image/vnd.microsoft.icon": ".ico",
-        "image/gif": ".gif",
-        "image/avif": ".avif",
-    }
-    return mapping.get(content_type or "", ".bin")
+    spec = ALLOWED_CONTENT_TYPES.get(content_type or "")
+    return spec.extension if spec else ".bin"

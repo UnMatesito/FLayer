@@ -20,7 +20,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
 }));
 
-vi.mock('../auth-context', () => ({
+vi.mock('@/app/auth-context', () => ({
   useAuth: () => ({
     user: null,
     loading: false,
@@ -33,7 +33,7 @@ vi.mock('../auth-context', () => ({
 }));
 
 async function renderRegister() {
-  const { default: RegisterPage } = await import('./page');
+  const { default: RegisterPage } = await import('@/app/register/page');
   return render(<RegisterPage />);
 }
 

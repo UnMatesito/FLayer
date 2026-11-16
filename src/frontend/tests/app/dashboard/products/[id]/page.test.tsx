@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { buildTheme } from '@/app/theme';
-import { DashboardFeedbackProvider } from '../../feedback';
+import { DashboardFeedbackProvider } from '@/app/dashboard/feedback';
 import type { Product } from '@/app/api';
 import * as api from '@/app/api';
 
@@ -43,7 +43,7 @@ function product(overrides: Partial<Product> = {}): Product {
 
 async function renderProductDetail() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { default: ProductDetailPage } = await import('./page');
+  const { default: ProductDetailPage } = await import('@/app/dashboard/products/[id]/page');
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={buildTheme(null)}>

@@ -24,7 +24,6 @@ from backend.schemas.order_status import (
 )
 from backend.services.budget_service import compute_budget_breakdown
 from backend.services.email_service import email_service
-from backend.services.product_stock_service import product_stock_service
 from backend.services.printer_queue_service import printer_queue_service
 from backend.services.stock_service import stock_service
 
@@ -143,7 +142,7 @@ async def update_order_status(
             if body.grams is not None:
                 order.grams_estimated = grams
 
-            await stock_service.deduct(
+            await stock_service.deduct_filament(
                 db=db,
                 order_id=order_id,
                 filament_id=filament_id,
@@ -155,7 +154,7 @@ async def update_order_status(
         if order.line_items:
             for item in order.line_items:
                 try:
-                    await product_stock_service.deduct(
+                    await stock_service.deduct_product(
                         db=db,
                         order_id=order_id,
                         product_id=UUID(item["product_id"]),
@@ -166,7 +165,7 @@ async def update_order_status(
                     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
         elif order.fixed_product_id is not None:
             try:
-                await product_stock_service.deduct(
+                await stock_service.deduct_product(
                     db=db,
                     order_id=order_id,
                     product_id=order.fixed_product_id,
@@ -178,13 +177,13 @@ async def update_order_status(
 
     if new_status == "cancelled":
         if current_status == "printing":
-            await stock_service.reverse(
+            await stock_service.reverse_filament(
                 db=db,
                 order_id=order_id,
                 user_id=current_user.id,
             )
         if current_status == "ready" and (order.line_items or order.fixed_product_id is not None):
-            await product_stock_service.reverse(
+            await stock_service.reverse_product(
                 db=db,
                 order_id=order_id,
                 user_id=current_user.id,

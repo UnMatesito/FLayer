@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
-import DeliveryCostDialog from './DeliveryCostDialog';
+import DeliveryCostDialog from '@/components/DeliveryCostDialog';
 import { buildTheme } from '@/app/theme';
 import * as api from '@/app/api';
 

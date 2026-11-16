@@ -493,3 +493,38 @@ Output: human approved ("The feature is approved"); committed in this session.
 Output: three commits (`fix: stock_management - …` ×2, `fix: dash_enhancement - …`).
 Verified: 272 backend tests, 101 frontend tests (1 pre-existing unrelated
 `page.test.tsx` R20 failure), ruff, tsc, `pnpm build`.
+
+## Session 32 — 2026-11-15
+
+**Feature:** `codebase` (no SDD cycle — cleanup/refactor)
+**Transition:** maintenance session, committed as one codebase refactor
+
+`leader`/`implementer`:
+- Startup no longer creates tables or seeds statuses; dev relies on
+  `make dev` running `alembic upgrade head` + seed. Added migration `025`
+  for the previously unmigrated `otp_codes` and `store_tokens` tables and
+  made `alembic/env.py` import all models via `backend.models`.
+- Rewrote `scripts/seed.py` as an idempotent, feature-complete demo seed
+  (statuses, budget parameters per currency, store token, filaments,
+  supplies, products, printers, maintenance, customers, orders across all
+  statuses, notes, status history, budget, printer queue, stock and product
+  movements). Removed the obsolete `migrate_supply_movements` script.
+- Extracted JWT/cookie helpers into `services/token_service.py`; `auth.py`
+  and `deps.py` now decode the token once and share the same helpers.
+  `update_me` applies only the fields present in the payload.
+- Collapsed per-currency budget constants into a frozen `CurrencyDefaults`
+  dataclass and a single `CURRENCY_DEFAULTS` map.
+- Unified stock operations in `services/stock_service.py`
+  (`deduct/reverse/adjust` for filaments and products, `adjust_supply`),
+  removing `product_stock_service.py` and updating API call sites.
+- Collapsed storage content-type sets and extension mapping into one
+  `ALLOWED_CONTENT_TYPES` map of `ContentTypeSpec`, preserving
+  favicon-only formats.
+- Moved all frontend tests to `src/frontend/tests/` mirroring the app tree,
+  switched them to `@/` imports, and scoped Vitest `include` to `tests/`.
+
+Verified: 272 backend tests pass; frontend 101/102 (same pre-existing
+`page.test.tsx` R20 failure); `tsc --noEmit` clean. Ruff reports only the
+pre-existing E712/F821/F401 warnings in untouched files.
+
+Output: one commit (`refactor: codebase - …`).

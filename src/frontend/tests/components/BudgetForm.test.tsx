@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
-import BudgetForm from './BudgetForm';
+import BudgetForm from '@/components/BudgetForm';
 import { buildTheme } from '@/app/theme';
 import { BUDGET_MARGIN_OPTIONS, type BudgetCreate, type BudgetResponse } from '@/app/api';
 import * as api from '@/app/api';

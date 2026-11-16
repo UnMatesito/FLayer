@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import LoginPage from './page';
+import LoginPage from '@/app/login/page';
 
 const push = vi.fn();
 const login = vi.fn();
@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
 }));
 
-vi.mock('../auth-context', () => ({
+vi.mock('@/app/auth-context', () => ({
   useAuth: () => ({
     user: null,
     loading: false,

@@ -4,14 +4,14 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { buildTheme } from '@/app/theme';
-import { DashboardFeedbackProvider } from '../feedback';
+import { DashboardFeedbackProvider } from '@/app/dashboard/feedback';
 import type { User } from '@/app/api';
 import * as api from '@/app/api';
 
 let currentUser: User;
 const refreshUser = vi.fn();
 
-vi.mock('../../auth-context', () => ({
+vi.mock('@/app/auth-context', () => ({
   useAuth: () => ({
     user: currentUser,
     loading: false,
@@ -22,7 +22,7 @@ vi.mock('../../auth-context', () => ({
   }),
 }));
 
-vi.mock('../../api', async (importOriginal) => {
+vi.mock('@/app/api', async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return {
     ...actual,
@@ -64,7 +64,7 @@ function budgetParameters() {
 
 async function renderProfile() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { default: ProfilePage } = await import('./page');
+  const { default: ProfilePage } = await import('@/app/dashboard/profile/page');
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={buildTheme(null)}>

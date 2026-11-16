@@ -14,7 +14,7 @@ from backend.models.user import User
 from backend.schemas.product import ProductCreate, ProductResponse, ProductUpdate
 from backend.schemas.product_stock import ProductStockAdjust, ProductStockAdjustResponse, ProductStockMovementResponse
 from backend.services import storage_service
-from backend.services.product_stock_service import product_stock_service
+from backend.services.stock_service import stock_service
 
 logger = logging.getLogger(__name__)
 
@@ -195,7 +195,7 @@ async def adjust_product_stock(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     try:
-        new_stock, movement_id = await product_stock_service.adjust(
+        new_stock, movement_id = await stock_service.adjust_product(
             db=db,
             product_id=product_id,
             delta_quantity=body.delta_quantity,

@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
-import OrderForm from './OrderForm';
+import OrderForm from '@/components/OrderForm';
 import { buildTheme } from '@/app/theme';
 import type { OrderPayload } from '@/app/api';
 import * as api from '@/app/api';

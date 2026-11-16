@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { buildTheme } from '@/app/theme';
-import { DashboardFeedbackProvider } from '../feedback';
+import { DashboardFeedbackProvider } from '@/app/dashboard/feedback';
 import type { PrinterQueueBoard, PrinterQueueItem } from '@/app/api';
 import * as api from '@/app/api';
 
@@ -57,7 +57,7 @@ function board(overrides: Partial<PrinterQueueBoard> = {}): PrinterQueueBoard {
 
 async function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const Page = (await import('./page')).default;
+  const Page = (await import('@/app/dashboard/printer-queue/page')).default;
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={buildTheme(null)}>

@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeProvider } from '@mui/material/styles';
 import { buildTheme } from '@/app/theme';
-import BrandColorPicker from './BrandColorPicker';
+import BrandColorPicker from '@/components/BrandColorPicker';
 
 function renderPicker(props: Partial<React.ComponentProps<typeof BrandColorPicker>> = {}) {
   const onChange = props.onChange ?? vi.fn();

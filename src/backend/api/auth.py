@@ -3,12 +3,10 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
-from jose import jwt
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_current_user, get_verified_user
-from backend.config import settings
 from backend.database import get_db
 from backend.models.otp_code import OtpCode
 from backend.models.user import User
@@ -26,11 +24,15 @@ from backend.schemas.auth import (
 )
 from backend.services import storage_service
 from backend.services.email_service import email_service
+from backend.services.token_service import (
+    clear_token_cookie,
+    create_access_token,
+    set_token_cookie,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 OTP_EXPIRE_MINUTES = 10
-COOKIE_KEY = "access_token"
 
 
 def _user_response(user: User) -> UserResponse:
@@ -45,39 +47,6 @@ def _user_response(user: User) -> UserResponse:
         logo_url=logo_url,
         favicon_url=favicon_url,
         currency=user.currency,
-    )
-
-
-def _create_token(user: User, otp_verified: bool = False) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.jwt_expire_minutes)
-    payload = {
-        "sub": str(user.id),
-        "email": user.email,
-        "otp_verified": otp_verified,
-        "exp": expire,
-    }
-    return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm)
-
-
-def _set_token_cookie(response: Response, token: str) -> None:
-    response.set_cookie(
-        key=COOKIE_KEY,
-        value=token,
-        httponly=True,
-        samesite="lax",
-        max_age=settings.jwt_expire_minutes * 60,
-        path="/api",
-    )
-
-
-def _clear_token_cookie(response: Response) -> None:
-    response.set_cookie(
-        key=COOKIE_KEY,
-        value="",
-        httponly=True,
-        samesite="lax",
-        max_age=0,
-        path="/api",
     )
 
 
@@ -108,8 +77,8 @@ async def login(
             detail="Invalid credentials",
         )
 
-    token = _create_token(user, otp_verified=False)
-    _set_token_cookie(response, token)
+    token = create_access_token(user, otp_verified=False)
+    set_token_cookie(response, token)
 
     await _create_and_send_otp(user, db)
     await db.commit()
@@ -159,8 +128,8 @@ async def verify_otp(
     otp.used_at = now
     await db.flush()
 
-    token = _create_token(current_user, otp_verified=True)
-    _set_token_cookie(response, token)
+    token = create_access_token(current_user, otp_verified=True)
+    set_token_cookie(response, token)
     await db.commit()
 
     return OtpVerifyResponse()
@@ -179,15 +148,8 @@ async def update_me(
     current_user: User = Depends(get_verified_user),
     db: AsyncSession = Depends(get_db),
 ) -> UserResponse:
-    data = body.model_dump(exclude_unset=True)
-    if "name" in data:
-        current_user.name = data["name"]
-    if "business_name" in data:
-        current_user.business_name = data["business_name"]
-    if "primary_color" in data:
-        current_user.primary_color = data["primary_color"]
-    if "currency" in data:
-        current_user.currency = data["currency"]
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(current_user, field, value)
     await db.commit()
     await db.refresh(current_user)
     return _user_response(current_user)
@@ -298,8 +260,8 @@ async def register(
             detail="Could not send verification code",
         ) from exc
 
-    token = _create_token(user, otp_verified=False)
-    _set_token_cookie(response, token)
+    token = create_access_token(user, otp_verified=False)
+    set_token_cookie(response, token)
     await db.commit()
     await db.refresh(user)
 
@@ -316,5 +278,5 @@ async def logout(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> LogoutResponse:
-    _clear_token_cookie(response)
+    clear_token_cookie(response)
     return LogoutResponse()

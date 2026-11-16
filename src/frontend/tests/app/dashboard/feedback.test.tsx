@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Button } from '@mui/material';
-import { DashboardFeedbackProvider, useDashboardFeedback } from './feedback';
+import { DashboardFeedbackProvider, useDashboardFeedback } from '@/app/dashboard/feedback';
 
 function FeedbackHarness() {
   const feedback = useDashboardFeedback();

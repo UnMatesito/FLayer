@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { buildTheme } from '@/app/theme';
-import { DashboardFeedbackProvider } from './feedback';
+import { DashboardFeedbackProvider } from '@/app/dashboard/feedback';
 import type { DashboardSummary, LowStockResponse, Product } from '@/app/api';
 import * as api from '@/app/api';
 
@@ -122,7 +122,7 @@ describe('dashboard low-stock states', () => {
       products: [{ id: 'product-low', name: 'Kit sin stock', stock_quantity: 0, threshold: 1 }],
       items: [{ id: 'product-low', type: 'product', label: 'Kit sin stock', current_stock: 0, threshold: 1, unit: 'uds.', href: '/dashboard/products/product-low' }],
     }));
-    const { default: DashboardLayout } = await import('./layout');
+    const { default: DashboardLayout } = await import('@/app/dashboard/layout');
 
     renderWithApp(<DashboardLayout><div>Contenido</div></DashboardLayout>);
 
@@ -133,7 +133,7 @@ describe('dashboard low-stock states', () => {
 
   it('R12 hides alarming stock badges and shows normal-stock copy when dashboard data has no low stock', async () => {
     vi.mocked(api.fetchDashboardSummary).mockResolvedValue(summary());
-    const { default: DashboardPage } = await import('./page');
+    const { default: DashboardPage } = await import('@/app/dashboard/page');
 
     renderWithApp(<DashboardPage />);
 
@@ -155,7 +155,7 @@ describe('products filters and drawer context', () => {
       product({ id: 'alpha', name: 'Alpha', stock_quantity: 2 }),
       product({ id: 'beta', name: 'Beta', stock_quantity: 0 }),
     ]);
-    const { default: ProductsPage } = await import('./products/page');
+    const { default: ProductsPage } = await import('@/app/dashboard/products/page');
 
     renderWithApp(<ProductsPage />);
 
@@ -173,7 +173,7 @@ describe('products filters and drawer context', () => {
       product({ id: 'alpha', name: 'Alpha', stock_quantity: 2 }),
       product({ id: 'beta', name: 'Beta', stock_quantity: 2 }),
     ]);
-    const { default: ProductsPage } = await import('./products/page');
+    const { default: ProductsPage } = await import('@/app/dashboard/products/page');
 
     renderWithApp(<ProductsPage />);
     await screen.findByText(/2 resultados/);

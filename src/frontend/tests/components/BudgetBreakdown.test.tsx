@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
-import BudgetBreakdown from './BudgetBreakdown';
+import BudgetBreakdown from '@/components/BudgetBreakdown';
 import { buildTheme } from '@/app/theme';
 import type { BudgetResponse } from '@/app/api';
 

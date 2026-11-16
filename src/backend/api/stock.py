@@ -182,7 +182,7 @@ async def adjust_filament_weight(
     db: AsyncSession = Depends(get_db),
 ) -> FilamentAdjustResponse:
     try:
-        new_weight, movement_id = await stock_service.adjust(
+        new_weight, movement_id = await stock_service.adjust_filament(
             db=db,
             filament_id=filament_id,
             delta_grams=body.delta_grams,
