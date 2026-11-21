@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { buildTheme } from '@/app/theme';
 import type { OrderDetail } from '@/app/api';
+import { OrderStatuses } from '@/utils/order';
 import * as api from '@/app/api';
 
 vi.mock('next/navigation', () => ({
@@ -51,7 +52,7 @@ function buildOrder(overrides: Partial<OrderDetail>): OrderDetail {
     work_type: 'impresion_3d',
     description: 'Pieza de prueba',
     files: null,
-    status: 'new',
+    status: OrderStatuses.NEW,
     client_notified: false,
     order_category: 'print',
     needs_3d_printing: true,
@@ -76,7 +77,7 @@ async function renderPage(orderOverrides: Partial<OrderDetail> = {}) {
   const api = vi.mocked(await import('@/app/api'));
   const order = buildOrder(orderOverrides);
   vi.mocked(api.fetchOrderDetail).mockResolvedValue(order);
-  if (order.status === 'quoting' && order.has_budget) {
+  if (order.status === OrderStatuses.QUOTING && order.has_budget) {
     vi.mocked(api.fetchBudget).mockResolvedValue({ id: 'budget-1' } as any);
   } else {
     vi.mocked(api.fetchBudget).mockRejectedValue(new Error('no budget'));
@@ -135,7 +136,7 @@ describe('OrderDetailPage R18/R19 delivery-cost button visibility', () => {
 
   it('R13 opens printer modal for printing and submits selected printer', async () => {
     const user = userEvent.setup();
-    await renderPage({ status: 'quoting', has_budget: true });
+    await renderPage({ status: OrderStatuses.QUOTING, has_budget: true });
 
     await user.click(await screen.findByRole('button', { name: 'Iniciar impresión' }));
     expect(await screen.findByText('Seleccionar impresora')).toBeTruthy();
@@ -147,7 +148,7 @@ describe('OrderDetailPage R18/R19 delivery-cost button visibility', () => {
     await waitFor(() => expect(api.updateOrderStatus).toHaveBeenCalled());
     expect(vi.mocked(api.updateOrderStatus).mock.calls[0]).toEqual([
       'ord-test-1',
-      'printing',
+      OrderStatuses.PRINTING,
       undefined,
       undefined,
       'printer-1',

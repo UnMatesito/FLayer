@@ -1,5 +1,3 @@
-from unittest.mock import AsyncMock
-
 import pytest
 from jose import jwt
 from sqlalchemy import select
@@ -7,7 +5,7 @@ from sqlalchemy import select
 from backend.config import settings
 from backend.models.budget import Budget
 from backend.models.budget_parameters import BudgetParameters
-from backend.services.email_service import email_service
+from backend.models.order_status import OrderStatuses
 from tests.factories.customer_factory import CustomerFactory
 from tests.factories.order_factory import OrderFactory
 from tests.factories.user_factory import UserFactory
@@ -240,7 +238,7 @@ class TestBudgetParametersBudgetIntegration:
     def _make_order(self, db_session, user_id):
         customer = CustomerFactory.create(session=db_session, user_id=user_id)
         return OrderFactory.create(
-            session=db_session, user_id=user_id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=user_id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
     def test_budget_uses_configured_parameters(self, client, db_session, auth_headers, test_user):

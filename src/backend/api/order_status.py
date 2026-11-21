@@ -11,7 +11,7 @@ from backend.models.budget import Budget
 from backend.models.customer import Customer
 from backend.models.filament import Filament
 from backend.models.order import Order
-from backend.models.order_status import OrderStatus
+from backend.models.order_status import OrderStatus, OrderStatuses
 from backend.models.order_status_history import OrderStatusHistory
 from backend.models.user import User
 from backend.schemas.order import OrderDetailResponse
@@ -82,7 +82,7 @@ async def update_order_status(
 
     # Check budget gate for quoting -> printing
     budget = None
-    if new_status == "printing" and current_status == "quoting":
+    if new_status == OrderStatuses.PRINTING and current_status == OrderStatuses.QUOTING:
         budget_result = await db.execute(
             select(Budget)
             .where(
@@ -99,11 +99,11 @@ async def update_order_status(
                 detail="Cannot start printing before generating a budget",
             )
 
-    if new_status == "printing":
+    if new_status == OrderStatuses.PRINTING:
         filament_id = body.filament_id or order.filament_id
         grams = body.grams or order.grams_estimated
 
-        if grams is None and current_status == "quoting" and budget is not None:
+        if grams is None and current_status == OrderStatuses.QUOTING and budget is not None:
             if budget.manual_grams is not None:
                 grams = float(budget.manual_grams)
             elif budget.filament_items:
@@ -150,7 +150,7 @@ async def update_order_status(
                 user_id=current_user.id,
             )
 
-    if new_status == "ready":
+    if new_status == OrderStatuses.READY:
         if order.line_items:
             for item in order.line_items:
                 try:
@@ -175,14 +175,14 @@ async def update_order_status(
             except ValueError as e:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
-    if new_status == "cancelled":
-        if current_status == "printing":
+    if new_status == OrderStatuses.CANCELLED:
+        if current_status == OrderStatuses.PRINTING:
             await stock_service.reverse_filament(
                 db=db,
                 order_id=order_id,
                 user_id=current_user.id,
             )
-        if current_status == "ready" and (order.line_items or order.fixed_product_id is not None):
+        if current_status == OrderStatuses.READY and (order.line_items or order.fixed_product_id is not None):
             await stock_service.reverse_product(
                 db=db,
                 order_id=order_id,
@@ -199,7 +199,7 @@ async def update_order_status(
     db.add(history_entry)
 
     order.status = new_status
-    if new_status == "printing" and body.printer_id is not None:
+    if new_status == OrderStatuses.PRINTING and body.printer_id is not None:
         await printer_queue_service.queue_order_for_printing(
             db=db,
             user_id=current_user.id,
@@ -217,7 +217,7 @@ async def update_order_status(
     )
     customer = result.scalar_one_or_none()
     if customer:
-        if current_status == "quoting" and new_status == "printing":
+        if current_status == OrderStatuses.QUOTING and new_status == OrderStatuses.PRINTING:
             # Combined status change + budget email for quoting → printing
             budget_result = await db.execute(
                 select(Budget)

@@ -1,8 +1,7 @@
 import uuid
 from datetime import datetime
-from typing import Optional
 
-from sqlalchemy import ForeignKey, String, Text, func
+from sqlalchemy import ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -25,5 +24,5 @@ class OrderStatusHistory(Base):
     )
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
-    order: Mapped["Order"] = relationship(foreign_keys=[order_id])
-    changed_by: Mapped["User"] = relationship(foreign_keys=[changed_by_user_id])
+    order: Mapped["Order"] = relationship(foreign_keys=[order_id])  # noqa: F821
+    changed_by: Mapped["User"] = relationship(foreign_keys=[changed_by_user_id])  # noqa: F821

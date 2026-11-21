@@ -1,10 +1,8 @@
-from unittest.mock import AsyncMock
-
 import pytest
 from sqlalchemy import select
 
 from backend.models.budget import Budget
-from backend.services.email_service import email_service
+from backend.models.order_status import OrderStatuses
 from tests.factories.customer_factory import CustomerFactory
 from tests.factories.order_factory import OrderFactory
 from tests.factories.printer_factory import PrinterFactory
@@ -23,7 +21,7 @@ class TestCreateBudget:
     def test_create_budget_with_filament_items(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
         filament = FilamentFactory.create(
             session=db_session, user_id=test_user.id, price_per_kg=17000.00
@@ -50,7 +48,7 @@ class TestCreateBudget:
     def test_create_budget_manual_filament_cost(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -71,7 +69,7 @@ class TestCreateBudget:
     def test_create_budget_no_filaments(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -89,7 +87,7 @@ class TestCreateBudget:
     def test_create_budget_grams_zero(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -108,7 +106,7 @@ class TestCreateBudget:
     def test_create_budget_extra_costs_negative(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -128,7 +126,7 @@ class TestCreateBudget:
     def test_create_budget_negative_hours(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -147,7 +145,7 @@ class TestCreateBudget:
     def test_create_budget_calculates_correctly(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
         filament = FilamentFactory.create(
             session=db_session, user_id=test_user.id, price_per_kg=17000.00
@@ -181,7 +179,7 @@ class TestCreateBudget:
     def test_create_budget_margin_preset_and_post_processing(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -215,7 +213,7 @@ class TestCreateBudget:
     def test_create_budget_custom_margin_multiplier(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -238,7 +236,7 @@ class TestCreateBudget:
     def test_create_budget_custom_margin_requires_multiplier(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -256,7 +254,7 @@ class TestCreateBudget:
     def test_create_budget_custom_margin_rejects_invalid_values(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         for multiplier in (0, 100.01):
@@ -276,7 +274,7 @@ class TestCreateBudget:
     def test_create_budget_post_processing_negative_rejected(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -296,7 +294,7 @@ class TestUpdateBudget:
     def test_update_budget_recalculates(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
         filament = FilamentFactory.create(
             session=db_session, user_id=test_user.id, price_per_kg=17000.00
@@ -335,7 +333,7 @@ class TestUpdateBudget:
     def test_manual_price_override(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -357,7 +355,7 @@ class TestUpdateBudget:
     def test_filament_price_snapshot(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
         filament = FilamentFactory.create(
             session=db_session, user_id=test_user.id, price_per_kg=17000.00
@@ -401,7 +399,7 @@ class TestGetBudget:
     def test_get_budget_no_budget(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.get(
@@ -413,7 +411,7 @@ class TestGetBudget:
     def test_budget_response_has_computed_fields(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -448,7 +446,7 @@ class TestBudgetPreview:
     def test_budget_preview_no_persist(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -473,7 +471,7 @@ class TestBudgetPrinterProfile:
     def test_create_budget_with_printer_profile(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
         printer = PrinterFactory.create(
             session=db_session,
@@ -514,7 +512,7 @@ class TestBudgetPrinterProfile:
     def test_create_budget_without_printer_uses_defaults(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -544,7 +542,7 @@ class TestBudgetPrinterProfile:
     def test_create_budget_printer_partial_fields_fallback(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
         printer = PrinterFactory.create(
             session=db_session,
@@ -576,7 +574,7 @@ class TestBudgetPrinterProfile:
     def test_create_budget_foreign_printer_404(self, client, db_session, auth_headers, test_user, other_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
         foreign_printer = PrinterFactory.create(session=db_session, user_id=other_user.id)
 
@@ -596,7 +594,7 @@ class TestBudgetPrinterProfile:
     def test_create_budget_nonexistent_printer_404(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
         resp = client.post(
@@ -615,7 +613,7 @@ class TestBudgetPrinterProfile:
     def test_budget_snapshot_immutable(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
         printer = PrinterFactory.create(
             session=db_session,
@@ -656,7 +654,7 @@ class TestBudgetPrinterProfile:
     def test_preview_with_printer_profile(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
         printer = PrinterFactory.create(
             session=db_session,
@@ -694,7 +692,7 @@ class TestBudgetPrinterProfile:
     def test_get_budget_returns_printer_name(self, client, db_session, auth_headers, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         order = OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
         printer = PrinterFactory.create(
             session=db_session,
@@ -734,7 +732,7 @@ class TestUpdateBudgetPrinterProfile:
     def _make_order(self, db_session, test_user):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         return OrderFactory.create(
-            session=db_session, user_id=test_user.id, customer_id=customer.id, status="quoting"
+            session=db_session, user_id=test_user.id, customer_id=customer.id, status=OrderStatuses.QUOTING
         )
 
     def _create_budget(self, client, auth_headers, order_id, **overrides):

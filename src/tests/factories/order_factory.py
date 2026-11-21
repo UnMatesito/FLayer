@@ -5,6 +5,7 @@ import factory
 from factory import Faker
 
 from backend.models.order import Order, OrderNote
+from backend.models.order_status import OrderStatuses
 
 
 class OrderFactory(factory.Factory):
@@ -17,7 +18,7 @@ class OrderFactory(factory.Factory):
     work_type = factory.Iterator(["impresion_3d", "diseno_3d"])
     description = Faker("sentence")
     files = None
-    status = "new"
+    status = OrderStatuses.NEW
     client_notified = False
     order_category = "print"
     needs_3d_printing = False

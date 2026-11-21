@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 
 from backend.models.customer import Customer
 from backend.models.order import Order
+from backend.models.order_status import OrderStatuses
 from tests.factories.customer_factory import CustomerFactory
 from tests.factories.order_factory import OrderFactory
 from tests.factories.schema_factories import OrderCreateFactory, PublicOrderCreateFactory
@@ -28,7 +29,7 @@ class TestCreateOrderPublic:
         assert resp.status_code == 201
         data = resp.json()
         assert data["work_type"] == "impresion_3d"
-        assert data["status"] == "new"
+        assert data["status"] == OrderStatuses.NEW
         assert data["client_notified"] is True
 
         result = db_session.execute(select(Customer).where(Customer.email == body.customer.email))
@@ -47,7 +48,7 @@ class TestCreateOrderPublic:
         assert resp.status_code == 201
         data = resp.json()
         assert data["work_type"] == "diseno_3d"
-        assert data["status"] == "new"
+        assert data["status"] == OrderStatuses.NEW
 
     def test_create_order_invalid_email(self, client, store_token):
         body = PublicOrderCreateFactory.build(token=store_token)
@@ -148,7 +149,7 @@ class TestListOrders:
             customer_id=customer.id,
             work_type="impresion_3d",
             description="First order",
-            status="new",
+            status=OrderStatuses.NEW,
         )
         OrderFactory.create(
             session=db_session,
@@ -156,7 +157,7 @@ class TestListOrders:
             customer_id=customer.id,
             work_type="diseno_3d",
             description="Second order",
-            status="new",
+            status=OrderStatuses.NEW,
         )
 
         resp = client.get(

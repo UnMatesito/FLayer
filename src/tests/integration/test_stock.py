@@ -1,3 +1,4 @@
+from backend.models.order_status import OrderStatuses
 from tests.factories.budget_factory import BudgetFactory
 
 
@@ -266,7 +267,7 @@ def test_stock_deduction_on_printing(client, auth_headers, test_filament, test_u
         session=db_session,
         user_id=test_user.id,
         customer_id=customer.id,
-        status="quoting",
+        status=OrderStatuses.QUOTING,
         filament_id=test_filament.id,
         grams_estimated=200.00,
     )
@@ -275,7 +276,7 @@ def test_stock_deduction_on_printing(client, auth_headers, test_filament, test_u
     response = client.patch(
         f"/api/orders/{order.id}/status",
         json={
-            "status": "printing",
+            "status": OrderStatuses.PRINTING,
             "filament_id": str(test_filament.id),
             "grams": 200.00,
         },
@@ -305,14 +306,14 @@ def test_stock_deduction_oversell_allowed(client, auth_headers, test_filament, t
         session=db_session,
         user_id=test_user.id,
         customer_id=customer.id,
-        status="quoting",
+        status=OrderStatuses.QUOTING,
     )
     BudgetFactory.create(session=db_session, user_id=test_user.id, order_id=order.id)
 
     response = client.patch(
         f"/api/orders/{order.id}/status",
         json={
-            "status": "printing",
+            "status": OrderStatuses.PRINTING,
             "filament_id": str(test_filament.id),
             "grams": 99999.00,
         },
@@ -336,7 +337,7 @@ def test_stock_reversal_on_printing_to_cancelled(client, auth_headers, test_fila
         session=db_session,
         user_id=test_user.id,
         customer_id=customer.id,
-        status="quoting",
+        status=OrderStatuses.QUOTING,
     )
     BudgetFactory.create(session=db_session, user_id=test_user.id, order_id=order.id)
 
@@ -345,7 +346,7 @@ def test_stock_reversal_on_printing_to_cancelled(client, auth_headers, test_fila
     client.patch(
         f"/api/orders/{order.id}/status",
         json={
-            "status": "printing",
+            "status": OrderStatuses.PRINTING,
             "filament_id": str(test_filament.id),
             "grams": 200.00,
         },
@@ -360,7 +361,7 @@ def test_stock_reversal_on_printing_to_cancelled(client, auth_headers, test_fila
 
     client.patch(
         f"/api/orders/{order.id}/status",
-        json={"status": "cancelled"},
+        json={"status": OrderStatuses.CANCELLED},
         headers=auth_headers,
     )
 
@@ -380,12 +381,12 @@ def test_no_reversal_on_new_to_cancelled(client, auth_headers, test_filament, te
         session=db_session,
         user_id=test_user.id,
         customer_id=customer.id,
-        status="new",
+        status=OrderStatuses.NEW,
     )
 
     response = client.patch(
         f"/api/orders/{order.id}/status",
-        json={"status": "cancelled"},
+        json={"status": OrderStatuses.CANCELLED},
         headers=auth_headers,
     )
     assert response.status_code == 200
@@ -684,16 +685,16 @@ def test_ready_transition_without_filament_id(client, auth_headers, test_user, d
         session=db_session,
         user_id=test_user.id,
         customer_id=customer.id,
-        status="printing",
+        status=OrderStatuses.PRINTING,
     )
 
     response = client.patch(
         f"/api/orders/{order.id}/status",
-        json={"status": "ready"},
+        json={"status": OrderStatuses.READY},
         headers=auth_headers,
     )
     assert response.status_code == 200
-    assert response.json()["status"] == "ready"
+    assert response.json()["status"] == OrderStatuses.READY
 
 
 def test_status_change_request_body_extended_fields(client, auth_headers, test_filament, test_user, db_session):
@@ -705,14 +706,14 @@ def test_status_change_request_body_extended_fields(client, auth_headers, test_f
         session=db_session,
         user_id=test_user.id,
         customer_id=customer.id,
-        status="quoting",
+        status=OrderStatuses.QUOTING,
     )
     BudgetFactory.create(session=db_session, user_id=test_user.id, order_id=order.id)
 
     response = client.patch(
         f"/api/orders/{order.id}/status",
         json={
-            "status": "printing",
+            "status": OrderStatuses.PRINTING,
             "filament_id": str(test_filament.id),
             "grams": 150.00,
         },

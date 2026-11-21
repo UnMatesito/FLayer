@@ -19,7 +19,7 @@ import {
 import BudgetForm from '@/components/BudgetForm';
 import BudgetBreakdown from '@/components/BudgetBreakdown';
 import DeliveryCostDialog from '@/components/DeliveryCostDialog';
-import { statusColor, statusLabel, workTypeLabel, getStatusActions } from '@/utils/order';
+import { statusColor, statusLabel, workTypeLabel, getStatusActions, OrderStatuses } from '@/utils/order';
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -70,7 +70,7 @@ export default function OrderDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['printer-queue', 'eligible-orders'] });
       setPrinterDialogOpen(false);
       setSelectedPrinterId('');
-      if (variables.newStatus === 'quoting') {
+      if (variables.newStatus === OrderStatuses.QUOTING) {
         setBudgetFormOpen(true);
       }
     },
@@ -101,10 +101,10 @@ export default function OrderDetailPage() {
 
   const actions = getStatusActions(order.work_type)[order.status] || [];
   const isMutationPending = statusMutation.isPending;
-  const printingBlockedByMissingBudget = !isProduct && order.status === 'quoting' && (budgetLoading || !budget);
+  const printingBlockedByMissingBudget = !isProduct && order.status === OrderStatuses.QUOTING && (budgetLoading || !budget);
 
   const handleStatusAction = (targetStatus: string) => {
-    if (targetStatus === 'printing') {
+    if (targetStatus === OrderStatuses.PRINTING) {
       setPrinterDialogOpen(true);
       return;
     }
@@ -113,7 +113,7 @@ export default function OrderDetailPage() {
 
   const startPrinting = () => {
     if (!selectedPrinterId) return;
-    statusMutation.mutate({ newStatus: 'printing', printerId: selectedPrinterId });
+    statusMutation.mutate({ newStatus: OrderStatuses.PRINTING, printerId: selectedPrinterId });
   };
 
   return (
@@ -254,7 +254,7 @@ export default function OrderDetailPage() {
             <div className="flex gap-2">
               {actions.map((action) => {
                 const disabled = isMutationPending
-                  || (action.targetStatus === 'printing' && printingBlockedByMissingBudget);
+                  || (action.targetStatus === OrderStatuses.PRINTING && printingBlockedByMissingBudget);
                 return (
                   <Button
                     key={action.targetStatus}
@@ -285,7 +285,7 @@ export default function OrderDetailPage() {
           <div className="mt-3 card rounded-md border border-line bg-snow p-4">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-[1.25rem] font-semibold">Presupuesto</h3>
-              {budget && order.status === 'quoting' && (
+              {budget && order.status === OrderStatuses.QUOTING && (
                 <Button
                   variant="outlined"
                   size="small"
@@ -303,7 +303,7 @@ export default function OrderDetailPage() {
               </div>
             ) : budget ? (
               <BudgetBreakdown budget={budget} orderId={id} />
-            ) : order.status === 'quoting' ? (
+            ) : order.status === OrderStatuses.QUOTING ? (
               <div className="flex flex-col items-start gap-1.5 py-1">
                 <p className="text-sm text-slate">
                   No hay presupuesto para este pedido.

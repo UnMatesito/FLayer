@@ -1,19 +1,30 @@
 'use client';
 
+export enum OrderStatuses {
+  NEW = 'new',
+  QUOTING = 'quoting',
+  PRINTING = 'printing',
+  READY = 'ready',
+  DELIVERED = 'delivered',
+  CANCELLED = 'cancelled',
+}
+
+export type OrderStatus = 'new' | 'quoting' | 'printing' | 'ready' | 'delivered' | 'cancelled' | OrderStatuses;
+
 export const PRINT_STATUS_TRANSITIONS: Record<string, string[]> = {
-  new: ['quoting', 'cancelled'],
-  quoting: ['printing', 'cancelled'],
-  printing: ['ready', 'cancelled'],
-  ready: ['delivered', 'cancelled'],
-  delivered: [],
-  cancelled: [],
+  [OrderStatuses.NEW]: [OrderStatuses.QUOTING, OrderStatuses.CANCELLED],
+  [OrderStatuses.QUOTING]: [OrderStatuses.PRINTING, OrderStatuses.CANCELLED],
+  [OrderStatuses.PRINTING]: [OrderStatuses.READY, OrderStatuses.CANCELLED],
+  [OrderStatuses.READY]: [OrderStatuses.DELIVERED, OrderStatuses.CANCELLED],
+  [OrderStatuses.DELIVERED]: [],
+  [OrderStatuses.CANCELLED]: [],
 };
 
 export const PRODUCT_STATUS_TRANSITIONS: Record<string, string[]> = {
-  new: ['ready', 'cancelled'],
-  ready: ['delivered', 'cancelled'],
-  delivered: [],
-  cancelled: [],
+  [OrderStatuses.NEW]: [OrderStatuses.READY, OrderStatuses.CANCELLED],
+  [OrderStatuses.READY]: [OrderStatuses.DELIVERED, OrderStatuses.CANCELLED],
+  [OrderStatuses.DELIVERED]: [],
+  [OrderStatuses.CANCELLED]: [],
 };
 
 export function getStatusTransitions(workType: string): Record<string, string[]> {
@@ -22,24 +33,24 @@ export function getStatusTransitions(workType: string): Record<string, string[]>
 
 export function statusColor(status: string): 'info' | 'warning' | 'success' | 'error' | 'default' {
   switch (status) {
-    case 'new': return 'info';
-    case 'quoting': return 'warning';
-    case 'printing': return 'info';
-    case 'ready': return 'success';
-    case 'delivered': return 'success';
-    case 'cancelled': return 'error';
+    case OrderStatuses.NEW: return 'info';
+    case OrderStatuses.QUOTING: return 'warning';
+    case OrderStatuses.PRINTING: return 'info';
+    case OrderStatuses.READY: return 'success';
+    case OrderStatuses.DELIVERED: return 'success';
+    case OrderStatuses.CANCELLED: return 'error';
     default: return 'default';
   }
 }
 
 export function statusLabel(status: string): string {
   switch (status) {
-    case 'new': return 'Nuevo';
-    case 'quoting': return 'Presupuestando';
-    case 'printing': return 'Imprimiendo';
-    case 'ready': return 'Listo';
-    case 'delivered': return 'Entregado';
-    case 'cancelled': return 'Cancelado';
+    case OrderStatuses.NEW: return 'Nuevo';
+    case OrderStatuses.QUOTING: return 'Presupuestando';
+    case OrderStatuses.PRINTING: return 'Imprimiendo';
+    case OrderStatuses.READY: return 'Listo';
+    case OrderStatuses.DELIVERED: return 'Entregado';
+    case OrderStatuses.CANCELLED: return 'Cancelado';
     default: return status;
   }
 }
@@ -62,37 +73,37 @@ export interface StatusAction {
 export function getStatusActions(workType: string): Record<string, StatusAction[]> {
   if (workType === 'product') {
     return {
-      new: [
-        { label: 'Marcar como Listo', targetStatus: 'ready', color: 'success' },
-        { label: 'Cancelar', targetStatus: 'cancelled', color: 'error' },
+      [OrderStatuses.NEW]: [
+        { label: 'Marcar como Listo', targetStatus: OrderStatuses.READY, color: 'success' },
+        { label: 'Cancelar', targetStatus: OrderStatuses.CANCELLED, color: 'error' },
       ],
-      ready: [
-        { label: 'Marcar como Entregado', targetStatus: 'delivered', color: 'success' },
-        { label: 'Cancelar', targetStatus: 'cancelled', color: 'error' },
+      [OrderStatuses.READY]: [
+        { label: 'Marcar como Entregado', targetStatus: OrderStatuses.DELIVERED, color: 'success' },
+        { label: 'Cancelar', targetStatus: OrderStatuses.CANCELLED, color: 'error' },
       ],
-      delivered: [],
-      cancelled: [],
+      [OrderStatuses.DELIVERED]: [],
+      [OrderStatuses.CANCELLED]: [],
     };
   }
   return {
-    new: [
-      { label: 'Presupuestar', targetStatus: 'quoting', color: 'primary' },
-      { label: 'Cancelar', targetStatus: 'cancelled', color: 'error' },
+    [OrderStatuses.NEW]: [
+      { label: 'Presupuestar', targetStatus: OrderStatuses.QUOTING, color: 'primary' },
+      { label: 'Cancelar', targetStatus: OrderStatuses.CANCELLED, color: 'error' },
     ],
-    quoting: [
-      { label: 'Iniciar impresión', targetStatus: 'printing', color: 'primary' },
-      { label: 'Cancelar', targetStatus: 'cancelled', color: 'error' },
+    [OrderStatuses.QUOTING]: [
+      { label: 'Iniciar impresión', targetStatus: OrderStatuses.PRINTING, color: 'primary' },
+      { label: 'Cancelar', targetStatus: OrderStatuses.CANCELLED, color: 'error' },
     ],
-    printing: [
-      { label: 'Marcar como Listo', targetStatus: 'ready', color: 'success' },
-      { label: 'Cancelar', targetStatus: 'cancelled', color: 'error' },
+    [OrderStatuses.PRINTING]: [
+      { label: 'Marcar como Listo', targetStatus: OrderStatuses.READY, color: 'success' },
+      { label: 'Cancelar', targetStatus: OrderStatuses.CANCELLED, color: 'error' },
     ],
-    ready: [
-      { label: 'Marcar como Entregado', targetStatus: 'delivered', color: 'success' },
-      { label: 'Cancelar', targetStatus: 'cancelled', color: 'error' },
+    [OrderStatuses.READY]: [
+      { label: 'Marcar como Entregado', targetStatus: OrderStatuses.DELIVERED, color: 'success' },
+      { label: 'Cancelar', targetStatus: OrderStatuses.CANCELLED, color: 'error' },
     ],
-    delivered: [],
-    cancelled: [],
+    [OrderStatuses.DELIVERED]: [],
+    [OrderStatuses.CANCELLED]: [],
   };
 }
 

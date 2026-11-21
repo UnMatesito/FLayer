@@ -14,6 +14,7 @@ from backend.models import (
     Order,
     OrderNote,
     OrderStatus,
+    OrderStatuses,
     OrderStatusHistory,
     Printer,
     PrinterMaintenance,
@@ -38,7 +39,7 @@ fake = Faker("es-MX")
 
 ADMIN_EMAIL = "admin@flayer.com"
 ADMIN_PASSWORD = "admin123"
-STATUSES = ["new", "quoting", "printing", "ready", "delivered", "cancelled"]
+STATUSES = list(OrderStatuses)
 
 
 async def _ensure_statuses(session) -> None:
@@ -220,7 +221,7 @@ async def _seed_demo_data(session, admin: User) -> dict[str, int]:
         work_type="impresion_3d",
         description="Figura decorativa de 15 cm para escritorio.",
         files=[{"filename": "figura.stl", "url": f"https://storage.example.com/{fake.uuid4()}.stl"}],
-        status="new",
+        status=OrderStatuses.NEW,
         client_notified=False,
         order_category="print",
         needs_3d_printing=True,
@@ -236,7 +237,7 @@ async def _seed_demo_data(session, admin: User) -> dict[str, int]:
         work_type="diseno_3d",
         description="Modelado de pieza de repuesto para electrodoméstico.",
         files=None,
-        status="quoting",
+        status=OrderStatuses.QUOTING,
         client_notified=True,
         order_category="print",
         needs_3d_printing=False,
@@ -252,7 +253,7 @@ async def _seed_demo_data(session, admin: User) -> dict[str, int]:
         work_type="impresion_3d",
         description="Lote de 5 soportes para auriculares.",
         files=[{"filename": "soporte.stl", "url": f"https://storage.example.com/{fake.uuid4()}.stl"}],
-        status="printing",
+        status=OrderStatuses.PRINTING,
         client_notified=True,
         order_category="print",
         needs_3d_printing=True,
@@ -270,7 +271,7 @@ async def _seed_demo_data(session, admin: User) -> dict[str, int]:
         work_type="product",
         description="Dos llaveros personalizados con nombre.",
         files=None,
-        status="ready",
+        status=OrderStatuses.READY,
         client_notified=True,
         order_category="product",
         needs_3d_printing=False,
@@ -293,7 +294,7 @@ async def _seed_demo_data(session, admin: User) -> dict[str, int]:
         work_type="product",
         description="Maceta geométrica entregada en el taller.",
         files=None,
-        status="delivered",
+        status=OrderStatuses.DELIVERED,
         client_notified=True,
         order_category="product",
         needs_3d_printing=False,
@@ -316,7 +317,7 @@ async def _seed_demo_data(session, admin: User) -> dict[str, int]:
         work_type="impresion_3d",
         description="Pedido cancelado por el cliente antes de imprimir.",
         files=None,
-        status="cancelled",
+        status=OrderStatuses.CANCELLED,
         client_notified=False,
         order_category="print",
         needs_3d_printing=True,
@@ -340,11 +341,11 @@ async def _seed_demo_data(session, admin: User) -> dict[str, int]:
     notes = [
         OrderNote(
             order_id=print_new.id,
-            content="El cliente pidió acabado mate y sin soportes visibles.",
+            content="Cliente consultó si se puede imprimir en color cobre; se acordó negro estándar.",
         ),
         OrderNote(
             order_id=print_printing.id,
-            content="Revisar la primera capa antes de dejar la impresión nocturna.",
+            content="Pieza 3 de 5 terminada sin fallas.",
         ),
         OrderNote(
             order_id=product_delivered.id,
@@ -356,26 +357,26 @@ async def _seed_demo_data(session, admin: User) -> dict[str, int]:
     history = [
         OrderStatusHistory(
             order_id=product_delivered.id,
-            from_status="new",
-            to_status="quoting",
+            from_status=OrderStatuses.NEW,
+            to_status=OrderStatuses.QUOTING,
             changed_by_user_id=admin.id,
         ),
         OrderStatusHistory(
             order_id=product_delivered.id,
-            from_status="quoting",
-            to_status="printing",
+            from_status=OrderStatuses.QUOTING,
+            to_status=OrderStatuses.PRINTING,
             changed_by_user_id=admin.id,
         ),
         OrderStatusHistory(
             order_id=product_delivered.id,
-            from_status="printing",
-            to_status="ready",
+            from_status=OrderStatuses.PRINTING,
+            to_status=OrderStatuses.READY,
             changed_by_user_id=admin.id,
         ),
         OrderStatusHistory(
             order_id=product_delivered.id,
-            from_status="ready",
-            to_status="delivered",
+            from_status=OrderStatuses.READY,
+            to_status=OrderStatuses.DELIVERED,
             changed_by_user_id=admin.id,
         ),
     ]

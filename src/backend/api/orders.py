@@ -10,12 +10,12 @@ from backend.database import get_db
 from backend.models.budget import Budget
 from backend.models.customer import Customer
 from backend.models.order import Order
+from backend.models.order_status import OrderStatuses
 from backend.models.product import FixedProduct
 from backend.models.user import User
 from backend.schemas.order import (
     DeliveryCostUpdate,
     OrderCreate,
-    OrderDetailResponse,
     OrderResponse,
     PublicOrderCreate,
 )
@@ -43,23 +43,22 @@ async def _validate_line_items(
         if product is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Product '{item['name']}' not found",
+                detail=f"Product '{item['name']}' not found or inactive",
             )
         if float(product.stock_quantity) < item["quantity"]:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Product '{product.name}' has insufficient stock "
-                       f"(requested {item['quantity']}, available {float(product.stock_quantity)})",
+                detail=f"Insufficient stock for product '{product.name}'",
             )
         item["unit_price"] = float(product.price)
-        calculated += item["quantity"] * float(product.price)
+        calculated += float(product.price) * item["quantity"]
     return calculated, line_items_data
 
 
-async def _validate_fixed_product(
+async def _resolve_fixed_product_price(
     db: AsyncSession,
     fixed_product_id: UUID,
-    user_id: UUID | None,
+    user_id: UUID | None = None,
     user_filter: bool = False,
 ) -> float:
     query = select(FixedProduct).where(
@@ -91,10 +90,7 @@ async def _get_or_create_customer(
     phone: str | None,
 ) -> Customer:
     result = await db.execute(
-        select(Customer).where(
-            Customer.email == email,
-            Customer.user_id == user_id,
-        )
+        select(Customer).where(Customer.user_id == user_id, Customer.email == email)
     )
     customer = result.scalar_one_or_none()
     if customer is None:
@@ -154,18 +150,20 @@ async def _resolve_line_items_and_total(
     db: AsyncSession,
     line_items_data: list[dict] | None,
     fixed_product_id: UUID | None,
-    total: float | None,
+    body_total: float | None,
     user_id: UUID | None = None,
     user_filter: bool = False,
 ) -> tuple[list[dict] | None, float | None]:
-    """Validate line items and/or fixed product, compute total if not provided."""
+    total = body_total
     if line_items_data:
-        calculated, line_items_data = await _validate_line_items(db, line_items_data, user_id, user_filter)
-        if total is None:
-            total = calculated
-
-    if fixed_product_id is not None and not line_items_data:
-        price = await _validate_fixed_product(db, fixed_product_id, user_id, user_filter)
+        calculated_total, line_items_data = await _validate_line_items(
+            db, line_items_data, user_id=user_id, user_filter=user_filter
+        )
+        total = calculated_total
+    elif fixed_product_id:
+        price = await _resolve_fixed_product_price(
+            db, fixed_product_id, user_id=user_id, user_filter=user_filter
+        )
         if total is None:
             total = price
 
@@ -211,7 +209,7 @@ async def create_public_order(
         work_type=body.work_type,
         description=body.description,
         files_data=files_data,
-        status="new",
+        status=OrderStatuses.NEW,
         client_notified=not body.skip_client_notification,
         fixed_product_id=body.fixed_product_id,
         line_items_data=line_items_data,
@@ -254,7 +252,7 @@ async def create_internal_order(
         work_type=body.work_type,
         description=body.description,
         files_data=files_data,
-        status=body.status or "new",
+        status=body.status or OrderStatuses.NEW,
         client_notified=not body.skip_client_notification,
         fixed_product_id=body.fixed_product_id,
         line_items_data=line_items_data,
@@ -281,37 +279,29 @@ async def list_orders(
     query = select(Order).where(Order.user_id == current_user.id)
 
     if status_filter == "active":
-        query = query.where(Order.status == "new")
+        query = query.where(Order.status == OrderStatuses.NEW)
 
     query = query.order_by(Order.created_at.desc())
 
     result = await db.execute(query)
     orders = result.scalars().all()
 
-    order_ids = [o.id for o in orders]
-    if order_ids:
-        budget_result = await db.execute(
-            select(Budget.order_id).where(Budget.order_id.in_(order_ids)).distinct()
-        )
-        order_ids_with_budget = {row[0] for row in budget_result.fetchall()}
-        customer_result = await db.execute(
-            select(Customer.id, Customer.name).where(
-                Customer.id.in_([o.customer_id for o in orders])
-            )
-        )
-        customer_names = {row[0]: row[1] for row in customer_result.fetchall()}
-    else:
-        order_ids_with_budget = set()
-        customer_names = {}
-
     for order in orders:
-        order.has_budget = order.id in order_ids_with_budget
-        order.customer_name = customer_names.get(order.customer_id)
+        cust_result = await db.execute(
+            select(Customer).where(Customer.id == order.customer_id)
+        )
+        customer = cust_result.scalar_one_or_none()
+        order.customer_name = customer.name if customer else None
+
+        budget_result = await db.execute(
+            select(Budget.id).where(Budget.order_id == order.id).limit(1)
+        )
+        order.has_budget = budget_result.scalar_one_or_none() is not None
 
     return list(orders)
 
 
-@router.patch("/api/orders/{order_id}/delivery-cost", response_model=OrderDetailResponse)
+@router.patch("/api/orders/{order_id}/delivery-cost", response_model=OrderResponse)
 async def update_delivery_cost(
     order_id: UUID,
     body: DeliveryCostUpdate,
@@ -336,10 +326,15 @@ async def update_delivery_cost(
     await db.commit()
     await db.refresh(order)
 
-    result = await db.execute(
+    cust_result = await db.execute(
         select(Customer).where(Customer.id == order.customer_id)
     )
-    customer = result.scalar_one_or_none()
-    order.customer_name = customer.name if customer else ""
-    order.customer_email = customer.email if customer else ""
+    customer = cust_result.scalar_one_or_none()
+    order.customer_name = customer.name if customer else None
+
+    budget_result = await db.execute(
+        select(Budget.id).where(Budget.order_id == order.id).limit(1)
+    )
+    order.has_budget = budget_result.scalar_one_or_none() is not None
+
     return order

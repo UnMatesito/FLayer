@@ -1,10 +1,24 @@
 import uuid
+from enum import StrEnum
 
 from sqlalchemy import String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.database import Base
+
+
+class OrderStatuses(StrEnum):
+    NEW = "new"
+    QUOTING = "quoting"
+    PRINTING = "printing"
+    READY = "ready"
+    DELIVERED = "delivered"
+    CANCELLED = "cancelled"
+
+
+Order_statuses = OrderStatuses
+OrderStatusEnum = OrderStatuses
 
 
 class OrderStatus(Base):

@@ -12,6 +12,7 @@ from backend.database import get_db
 from backend.models.budget import Budget
 from backend.models.budget_parameters import BudgetParameters
 from backend.models.order import Order
+from backend.models.order_status import OrderStatuses
 from backend.models.printer import Printer
 from backend.models.user import User
 from backend.schemas.auth import ALL_CURRENCIES, Currency
@@ -36,7 +37,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-BUDGET_ALLOWED_STATUSES = {"quoting"}
+BUDGET_ALLOWED_STATUSES = {OrderStatuses.QUOTING}
 
 CALC_AFFECTING_FIELDS = frozenset({
     "filament_items",

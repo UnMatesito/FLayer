@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from jose import jwt
 
 from backend.config import settings
+from backend.models.order_status import OrderStatuses
 from tests.factories.budget_factory import BudgetFactory
 from tests.factories.customer_factory import CustomerFactory
 from tests.factories.order_factory import OrderFactory
@@ -47,28 +48,28 @@ class TestSummaryKpis:
 
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=now,
+            status=OrderStatuses.NEW, created_at=now,
         )
         o_quoting = OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="quoting", created_at=now,
+            status=OrderStatuses.QUOTING, created_at=now,
         )
         BudgetFactory.create(session=db_session, user_id=test_user.id, order_id=o_quoting.id, final_price=1000.00)
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="printing", created_at=now,
+            status=OrderStatuses.PRINTING, created_at=now,
         )
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="ready", created_at=now,
+            status=OrderStatuses.READY, created_at=now,
         )
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="delivered", created_at=now, total=200.00,
+            status=OrderStatuses.DELIVERED, created_at=now, total=200.00,
         )
         o_cancelled = OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="cancelled", created_at=now,
+            status=OrderStatuses.CANCELLED, created_at=now,
         )
         BudgetFactory.create(session=db_session, user_id=test_user.id, order_id=o_cancelled.id, final_price=500.00)
 
@@ -139,11 +140,11 @@ class TestSummaryKpis:
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_last_month(), total=999.00,
+            status=OrderStatuses.NEW, created_at=_last_month(), total=999.00,
         )
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_now(), total=500.00,
+            status=OrderStatuses.NEW, created_at=_now(), total=500.00,
         )
 
         response = client.get("/api/dashboard/summary", headers=auth_headers)
@@ -158,7 +159,7 @@ class TestTenantIsolation:
         customer = CustomerFactory.create(session=db_session, user_id=other_user.id)
         o_foreign = OrderFactory.create(
             session=db_session, user_id=other_user.id, customer_id=customer.id,
-            status="printing", created_at=_now(), total=777.00,
+            status=OrderStatuses.PRINTING, created_at=_now(), total=777.00,
         )
         BudgetFactory.create(
             session=db_session, user_id=other_user.id, order_id=o_foreign.id, final_price=888.00,
@@ -207,22 +208,22 @@ class TestRevenue:
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         o_budget = OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_now(),
+            status=OrderStatuses.NEW, created_at=_now(),
         )
         BudgetFactory.create(
             session=db_session, user_id=test_user.id, order_id=o_budget.id, final_price=1000.00,
         )
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_now(), total=200.00,
+            status=OrderStatuses.NEW, created_at=_now(), total=200.00,
         )
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_now(),
+            status=OrderStatuses.NEW, created_at=_now(),
         )
         o_cancelled = OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="cancelled", created_at=_now(),
+            status=OrderStatuses.CANCELLED, created_at=_now(),
         )
         BudgetFactory.create(
             session=db_session, user_id=test_user.id, order_id=o_cancelled.id, final_price=500.00,
@@ -236,7 +237,7 @@ class TestRevenue:
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_now(),
+            status=OrderStatuses.NEW, created_at=_now(),
         )
 
         response = client.get("/api/dashboard/summary", headers=auth_headers)
@@ -249,15 +250,15 @@ class TestActivity:
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_now(), total=10.00,
+            status=OrderStatuses.NEW, created_at=_now(), total=10.00,
         )
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_days_ago(3), total=20.00,
+            status=OrderStatuses.NEW, created_at=_days_ago(3), total=20.00,
         )
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_days_ago(13), total=30.00,
+            status=OrderStatuses.NEW, created_at=_days_ago(13), total=30.00,
         )
 
         response = client.get("/api/dashboard/summary", headers=auth_headers)
@@ -283,14 +284,14 @@ class TestActivity:
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         o_active = OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_days_ago(1),
+            status=OrderStatuses.NEW, created_at=_days_ago(1),
         )
         BudgetFactory.create(
             session=db_session, user_id=test_user.id, order_id=o_active.id, final_price=300.00,
         )
         o_cancelled = OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="cancelled", created_at=_now(),
+            status=OrderStatuses.CANCELLED, created_at=_now(),
         )
         BudgetFactory.create(
             session=db_session, user_id=test_user.id, order_id=o_cancelled.id, final_price=500.00,
@@ -315,16 +316,16 @@ class TestRecentOrders:
             order_ids.append(
                 OrderFactory.create(
                     session=db_session, user_id=test_user.id, customer_id=customer.id,
-                    status="new", created_at=_days_ago(i * 0.7), total=float(100 + i),
+                    status=OrderStatuses.NEW, created_at=_days_ago(i * 0.7), total=float(100 + i),
                 ).id
             )
         cancelled_recent = OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="cancelled", created_at=_days_ago(0.05),
+            status=OrderStatuses.CANCELLED, created_at=_days_ago(0.05),
         )
         cancelled_older = OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="cancelled", created_at=_days_ago(0.1),
+            status=OrderStatuses.CANCELLED, created_at=_days_ago(0.1),
         )
         order_ids.append(cancelled_recent.id)
         order_ids.append(cancelled_older.id)
@@ -334,7 +335,7 @@ class TestRecentOrders:
         recent = response.json()["recent_orders"]
 
         assert len(recent) == 5
-        assert all("cancelled" != item["status"] for item in recent)
+        assert all(OrderStatuses.CANCELLED != item["status"] for item in recent)
         assert all(item["id"] != str(cancelled_recent.id) for item in recent)
         assert all(item["id"] != str(cancelled_older.id) for item in recent)
 
@@ -353,18 +354,18 @@ class TestRecentOrders:
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
         o_quoting = OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="quoting", created_at=_days_ago(1),
+            status=OrderStatuses.QUOTING, created_at=_days_ago(1),
         )
         BudgetFactory.create(
             session=db_session, user_id=test_user.id, order_id=o_quoting.id, final_price=4321.00,
         )
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_days_ago(2), total=123.00,
+            status=OrderStatuses.NEW, created_at=_days_ago(2), total=123.00,
         )
         OrderFactory.create(
             session=db_session, user_id=test_user.id, customer_id=customer.id,
-            status="new", created_at=_days_ago(3),
+            status=OrderStatuses.NEW, created_at=_days_ago(3),
         )
 
         response = client.get("/api/dashboard/summary", headers=auth_headers)

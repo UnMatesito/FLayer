@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 
 from backend.database import Base
+from backend.models.order_status import OrderStatuses
 
 
 class Order(Base):
@@ -28,7 +29,7 @@ class Order(Base):
     work_type: Mapped[str] = mapped_column(String(50), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     files: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, default=None)
-    status: Mapped[str] = mapped_column(String(50), ForeignKey("order_statuses.name"), nullable=False, default="new")
+    status: Mapped[str] = mapped_column(String(50), ForeignKey("order_statuses.name"), nullable=False, default=OrderStatuses.NEW)
     client_notified: Mapped[bool] = mapped_column(default=False)
     order_category: Mapped[str] = mapped_column(
         String(20), nullable=False, default="print", server_default="print"

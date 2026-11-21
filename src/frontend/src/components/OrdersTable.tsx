@@ -25,7 +25,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchAllOrders, updateOrderStatus, type Order } from '@/app/api';
-import { getStatusTransitions, statusColor, statusLabel } from '@/utils/order';
+import { getStatusTransitions, statusColor, statusLabel, OrderStatuses } from '@/utils/order';
 import Pagination, { usePagination } from '@/components/Pagination';
 import { useDashboardFeedback } from '@/app/dashboard/feedback';
 import { normalizeApiError } from '@/app/error-normalizer';
@@ -42,7 +42,7 @@ function BudgetCell({ orderId, orderStatus, workType, hasBudget }: { orderId: st
     return <span className="text-sm text-slate">—</span>;
   }
 
-  if (orderStatus !== 'quoting') {
+  if (orderStatus !== OrderStatuses.QUOTING) {
     return <span className="text-sm text-slate">—</span>;
   }
 
@@ -181,7 +181,7 @@ export default function OrdersTable() {
     .filter((order) => !statusFilter || order.status === statusFilter)
     .filter((order) => !typeFilter || order.work_type === typeFilter);
   const pagination = usePagination(filteredOrders.length, 10);
-  const quotingCount = filteredOrders.filter((o) => o.status === 'quoting').length;
+  const quotingCount = filteredOrders.filter((o) => o.status === OrderStatuses.QUOTING).length;
   const statuses = Array.from(new Set((orders ?? []).map((order) => order.status)));
 
   const resetFilters = () => {

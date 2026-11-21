@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.customer import Customer
 from backend.models.order import Order
+from backend.models.order_status import OrderStatuses
 from backend.models.printer import Printer
 from backend.models.printer_queue import PrinterQueueItem
 from backend.schemas.printer_queue import (
@@ -64,7 +65,7 @@ class PrinterQueueService:
             .join(Customer, Order.customer_id == Customer.id)
             .where(
                 Order.user_id == user_id,
-                Order.status == "printing",
+                Order.status == OrderStatuses.PRINTING,
                 Order.id.not_in(queued_order_ids),
             )
             .order_by(Order.updated_at.asc(), Order.created_at.asc())
@@ -148,13 +149,13 @@ class PrinterQueueService:
     ) -> QueueItemResponse:
         item = await self._get_active_item(db, user_id, item_id)
         order, customer = await self._get_order_and_customer_for_item(db, item)
-        if new_status == "done" and order is not None and order.status == "printing":
-            order.status = "ready"
+        if new_status == "done" and order is not None and order.status == OrderStatuses.PRINTING:
+            order.status = OrderStatuses.READY
         await self._close_item(db, item, new_status)
         await db.commit()
         await db.refresh(item)
         if new_status == "done" and order is not None and customer is not None:
-            await email_service.send_order_status_change(order, "ready", customer.email)
+            await email_service.send_order_status_change(order, OrderStatuses.READY, customer.email)
         return self._item_response(item, order, customer)
 
     async def queue_order_for_printing(
@@ -165,7 +166,7 @@ class PrinterQueueService:
         order: Order,
     ) -> None:
         await self._get_active_printer(db, user_id, printer_id)
-        if order.status != "printing":
+        if order.status != OrderStatuses.PRINTING:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Only printing orders can be queued",
@@ -199,9 +200,9 @@ class PrinterQueueService:
         order_id: UUID,
         new_order_status: str,
     ) -> None:
-        if new_order_status == "printing":
+        if new_order_status == OrderStatuses.PRINTING:
             return
-        queue_status = "cancelled" if new_order_status == "cancelled" else "done"
+        queue_status = "cancelled" if new_order_status == OrderStatuses.CANCELLED else "done"
         result = await db.execute(
             select(PrinterQueueItem).where(
                 PrinterQueueItem.user_id == user_id,
@@ -241,7 +242,7 @@ class PrinterQueueService:
         if row is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
         order, customer = row
-        if order.status != "printing":
+        if order.status != OrderStatuses.PRINTING:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Only printing orders can be queued",

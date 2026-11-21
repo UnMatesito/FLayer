@@ -16,6 +16,7 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 
 from backend.database import Base  # noqa: E402
 from backend.main import app  # noqa: E402
+from backend.models.order_status import OrderStatus, OrderStatuses  # noqa: E402
 
 pytest_plugins = [
     "tests.fixtures.auth",
@@ -55,7 +56,7 @@ class AsyncSessionWrapper:
         self._session.refresh(instance)
 
 
-SEED_STATUSES = ["new", "quoting", "printing", "ready", "delivered", "cancelled"]
+SEED_STATUSES = list(OrderStatuses)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -63,7 +64,6 @@ def db_engine():
     Base.metadata.drop_all(bind=test_engine)
     Base.metadata.create_all(bind=test_engine)
     session = TestSession()
-    from backend.models.order_status import OrderStatus
     for name in SEED_STATUSES:
         session.add(OrderStatus(name=name))
     session.commit()
