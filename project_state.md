@@ -1,8 +1,8 @@
 # Project State
 
-**Current feature:** none — `email_notifications` done; post-done fixes: filament duplicate rule, currency-aware filament price default, favicon persistence
-**Status:** `email_notifications` `done`; ready for review; three human-reported fixes verified (see `progress/current.md`)
-**Next:** pick a pending feature from `feature_list.json`
+**Current feature:** `reports` — DONE (reviewer APPROVED 2026-11-15)
+**Status:** Feature `reports` is fully implemented, verified, and approved.
+**Next:** Choose next feature (`multi_language` or `export_final_budget`).
 
 ## Architecture
 
@@ -18,6 +18,7 @@ FastAPI + Next.js 16 + PostgreSQL (Docker) + MUI v7. SDD workflow (spec → code
 
 ## Relevant files
 
+- `specs/reports/{requirements,design,tasks}.md`
 - `specs/email_notifications/{requirements,design,tasks}.md`
 - `progress/review_printer_queue.md`
 - `progress/impl_printer_queue.md`
@@ -33,4 +34,4 @@ None.
 
 ## Next
 
-Human reviews `specs/email_notifications/{requirements,design,tasks}.md` and replies `approved` or requests changes.
+Human picks next pending feature from `feature_list.json` (`multi_language` or `export_final_budget`).

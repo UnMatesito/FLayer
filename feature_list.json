@@ -14,7 +14,7 @@
     { "name": "printer_queue", "status": "done", "depends_on": [ "printer_profiles", "order_status" ] },
     { "name": "dashboard", "status": "done", "depends_on": [ "stock_management" ] },
     { "name": "brand_identity", "status": "done", "depends_on": [] },
-    { "name": "reports", "status": "pending", "depends_on": [ "dashboard" ] },
+    { "name": "reports", "status": "done", "depends_on": [ "dashboard" ] },
     { "name": "dash_enhancement", "status": "done", "depends_on": [ "dashboard", "brand_identity" ] },
     { "name": "multi_language", "status": "pending", "depends_on": [ "authentication" ] },
     { "name": "export_final_budget", "status": "pending", "depends_on": [ "generate_budget" ] }

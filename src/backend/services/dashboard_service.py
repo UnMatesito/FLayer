@@ -3,35 +3,17 @@ from datetime import datetime, time, timedelta, timezone
 from sqlalchemy import Date, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models.budget import Budget
 from backend.models.customer import Customer
 from backend.models.filament import Filament
 from backend.models.order import Order
+from backend.models.order_status import OrderStatuses
 from backend.models.printer import Printer, PrinterMaintenance
 from backend.models.product import FixedProduct
 from backend.models.supply import Supply
+from backend.services.reporting import final_value, latest_budget_subquery
 
 ACTIVITY_DAYS = 14
-PENDING_STATUSES = ("new", "quoting")
-
-
-def _final_value(budget_final_price: float | None, order_total: float | None) -> float:
-    """Final value of an order: latest budget final_price, else orders.total, else 0."""
-    if budget_final_price is not None:
-        return float(budget_final_price)
-    if order_total is not None:
-        return float(order_total)
-    return 0.0
-
-
-def _latest_budget_subquery(user_id) -> object:
-    return (
-        select(Budget.order_id, Budget.final_price)
-        .where(Budget.user_id == user_id)
-        .distinct(Budget.order_id)
-        .order_by(Budget.order_id, Budget.version.desc())
-        .subquery()
-    )
+PENDING_STATUSES = (OrderStatuses.NEW, OrderStatuses.QUOTING)
 
 
 class DashboardService:
@@ -45,7 +27,7 @@ class DashboardService:
         window_start = datetime.combine(first_day, time.min)
         window_end = datetime.combine(today + timedelta(days=1), time.min)
 
-        lb = _latest_budget_subquery(user_id)
+        lb = latest_budget_subquery(user_id)
 
         # 1. Month KPIs: orders + revenue + quoting value + status counts in one pass.
         month_agg_stmt = (
@@ -53,16 +35,16 @@ class DashboardService:
                 func.count(Order.id).label("orders_month"),
                 func.coalesce(
                     func.sum(func.coalesce(lb.c.final_price, Order.total, 0.0))
-                    .filter(Order.status != "cancelled"),
+                    .filter(Order.status != OrderStatuses.CANCELLED),
                     0.0,
                 ).label("revenue_month"),
                 func.count(Order.id)
                 .filter(Order.status.in_(PENDING_STATUSES))
                 .label("pending_orders"),
-                func.count(Order.id).filter(Order.status == "printing").label("printing_orders"),
+                func.count(Order.id).filter(Order.status == OrderStatuses.PRINTING).label("printing_orders"),
                 func.coalesce(
                     func.sum(func.coalesce(lb.c.final_price, 0.0))
-                    .filter(Order.status == "quoting"),
+                    .filter(Order.status == OrderStatuses.QUOTING),
                     0.0,
                 ).label("budgeted_value_quoting"),
             )
@@ -86,7 +68,7 @@ class DashboardService:
                 Order.user_id == user_id,
                 Order.created_at >= window_start,
                 Order.created_at < window_end,
-                Order.status != "cancelled",
+                Order.status != OrderStatuses.CANCELLED,
             )
             .group_by(cast(Order.created_at, Date))
         )
@@ -106,7 +88,7 @@ class DashboardService:
             select(Order, Customer.name, lb.c.final_price)
             .join(Customer, Customer.id == Order.customer_id)
             .outerjoin(lb, lb.c.order_id == Order.id)
-            .where(Order.user_id == user_id, Order.status != "cancelled")
+            .where(Order.user_id == user_id, Order.status != OrderStatuses.CANCELLED)
             .order_by(Order.created_at.desc())
             .limit(5)
         )
@@ -118,7 +100,7 @@ class DashboardService:
                 "customer_name": customer_name,
                 "work_type": order.work_type,
                 "status": order.status,
-                "final_value": _final_value(budget_final_price, order.total),
+                "final_value": final_value(budget_final_price, order.total),
                 "created_at": order.created_at,
             }
             for order, customer_name, budget_final_price in recent_rows

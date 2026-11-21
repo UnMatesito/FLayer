@@ -64,6 +64,29 @@ class StockMovementFactory(factory.Factory):
         return instance
 
 
+def create_consumption_movement(
+    session,
+    *,
+    user_id,
+    filament_id,
+    quantity_grams: float,
+    order_id=None,
+    created_at: datetime | None = None,
+    created_by_user_id=None,
+) -> StockMovement:
+    """Create a consumption movement with a negative gram quantity."""
+    return StockMovementFactory.create(
+        session=session,
+        user_id=user_id,
+        filament_id=filament_id,
+        movement_type="consumption",
+        quantity_grams=-abs(quantity_grams),
+        order_id=order_id,
+        created_by_user_id=created_by_user_id or user_id,
+        created_at=created_at or datetime.now(),
+    )
+
+
 class SupplyFactory(factory.Factory):
     class Meta:
         model = Supply

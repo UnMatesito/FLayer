@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTheme } from '@mui/material';
-import type { ActivityPoint } from '@/app/api';
+import { currencySymbol, type ActivityPoint, type Currency } from '@/app/api';
 
 const HEIGHT = 150;
 const PLOT_TOP = 26;
@@ -12,9 +12,15 @@ const LAYER_STEP = 4.5;
 
 interface LayerBarChartProps {
   data: ActivityPoint[];
+  metric?: 'orders' | 'revenue';
+  currency?: Currency;
 }
 
-export default function LayerBarChart({ data }: LayerBarChartProps) {
+export default function LayerBarChart({
+  data,
+  metric = 'orders',
+  currency = 'ARS',
+}: LayerBarChartProps) {
   const theme = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -48,7 +54,9 @@ export default function LayerBarChart({ data }: LayerBarChartProps) {
   const line = theme.vars?.palette.line ?? theme.palette.line;
 
   const today = new Date(data.length ? data[data.length - 1].date : new Date().toISOString());
-  const maxOrders = Math.max(1, ...data.map((d) => d.orders));
+  const valueOf = (point: ActivityPoint) =>
+    metric === 'revenue' ? point.revenue : point.orders;
+  const maxValue = Math.max(1, ...data.map(valueOf));
   const slot = Math.max(0, (width - 8) / Math.max(1, data.length));
   const barWidth = Math.max(6, slot * 0.5);
   const plotHeight = PLOT_BOTTOM - PLOT_TOP;
@@ -57,7 +65,8 @@ export default function LayerBarChart({ data }: LayerBarChartProps) {
     const day = new Date(point.date);
     const isToday = i === data.length - 1;
     const cx = 4 + slot * i + slot / 2;
-    const barHeight = point.orders > 0 ? Math.max(6, (point.orders / maxOrders) * plotHeight) : 0;
+    const value = valueOf(point);
+    const barHeight = value > 0 ? Math.max(6, (value / maxValue) * plotHeight) : 0;
     const layers = barHeight > 0 ? Math.max(1, Math.round(barHeight / LAYER_STEP)) : 0;
     const color = isToday ? accent : i % 2 === 0 ? ink : slate;
     const x = cx - barWidth / 2;
@@ -72,9 +81,26 @@ export default function LayerBarChart({ data }: LayerBarChartProps) {
           width={width}
           height={HEIGHT}
           role="img"
-          aria-label="Actividad de los últimos 14 días"
+          aria-label={
+            metric === 'revenue'
+              ? 'Ingresos en el período'
+              : 'Actividad de los últimos 14 días'
+          }
           style={{ display: 'block', overflow: 'visible' }}
         >
+          {metric === 'revenue' && (
+            <text
+              x={0}
+              y={12}
+              fontFamily="var(--font-overpass-mono), ui-monospace, monospace"
+              fontSize={10}
+              style={{ fill: slate }}
+            >
+              {`${currencySymbol(currency)}${maxValue.toLocaleString('es-AR', {
+                maximumFractionDigits: 0,
+              })}`}
+            </text>
+          )}
           <line
             x1={0}
             x2={width}

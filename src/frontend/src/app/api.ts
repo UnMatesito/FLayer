@@ -488,6 +488,153 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
   return res.json();
 }
 
+// Reports
+export type ReportsGranularity = 'day' | 'month';
+
+export interface ReportsRangeParams {
+  date_from: string;
+  date_to: string;
+  granularity: ReportsGranularity;
+}
+
+export interface ReportsKpis {
+  orders: number;
+  revenue: number;
+  average_ticket: number;
+  cancelled_orders: number;
+  cancellation_rate: number;
+}
+
+export interface ReportsSeriesPoint {
+  date: string;
+  orders: number;
+  revenue: number;
+}
+
+export interface ReportsCategoryBreakdown {
+  category: 'print' | 'product';
+  orders: number;
+  revenue: number;
+}
+
+export interface ReportsStatusBreakdown {
+  status: string;
+  orders: number;
+  revenue: number;
+}
+
+export interface ReportsProduction {
+  delivered_orders: number;
+  average_cycle_days: number;
+}
+
+export interface ReportsTopCustomer {
+  customer_id: string;
+  customer_name: string;
+  orders: number;
+  revenue: number;
+}
+
+export interface ReportsTopProduct {
+  product_id: string | null;
+  name: string;
+  quantity: number;
+  revenue: number;
+}
+
+export interface ReportsFilamentConsumption {
+  filament_type: string;
+  brand: string;
+  color_name?: string | null;
+  color_hex?: string | null;
+  grams: number;
+  movements: number;
+}
+
+export interface ReportsMaterials {
+  total_grams: number;
+  by_filament: ReportsFilamentConsumption[];
+}
+
+export interface FinancialWindow {
+  revenue: number;
+  cost: number;
+  gross_profit: number;
+  margin_pct: number;
+  average_ticket: number;
+  cohort_orders: number;
+  delivered_orders: number;
+  unbudgeted_delivered: number;
+}
+
+export interface FinancialGrowth {
+  gross_profit_pct: number | null;
+  average_ticket_pct: number | null;
+  delivered_orders_pct: number | null;
+}
+
+export interface FinancialReport {
+  current: FinancialWindow;
+  previous: FinancialWindow;
+  growth: FinancialGrowth;
+  previous_range: { date_from: string; date_to: string };
+}
+
+export interface ReportsOverview {
+  as_of: string;
+  range: {
+    date_from: string;
+    date_to: string;
+    granularity: ReportsGranularity;
+    currency: Currency;
+  };
+  kpis: ReportsKpis;
+  series: ReportsSeriesPoint[];
+  by_category: ReportsCategoryBreakdown[];
+  by_status: ReportsStatusBreakdown[];
+  production: ReportsProduction;
+  financial: FinancialReport;
+  top_customers: ReportsTopCustomer[];
+  top_products: ReportsTopProduct[];
+  materials: ReportsMaterials;
+}
+
+function reportsQuery(params: ReportsRangeParams): string {
+  const qs = new URLSearchParams({
+    date_from: params.date_from,
+    date_to: params.date_to,
+    granularity: params.granularity,
+  });
+  return qs.toString();
+}
+
+export async function fetchReportsOverview(
+  params: ReportsRangeParams,
+): Promise<ReportsOverview> {
+  const res = await fetch(`${API_BASE}/reports/overview?${reportsQuery(params)}`, {
+    credentials: 'include',
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudo cargar el reporte');
+  return res.json();
+}
+
+export async function downloadReportsCsv(
+  params: ReportsRangeParams,
+): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(`${API_BASE}/reports/export?${reportsQuery(params)}`, {
+    credentials: 'include',
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudo exportar el reporte');
+
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  const filename =
+    match?.[1] ??
+    `reporte_${params.date_from}_${params.date_to}_${params.granularity}.csv`;
+
+  return { blob: await res.blob(), filename };
+}
+
 export async function login(email: string, password: string): Promise<LoginResponse> {
   const res = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',

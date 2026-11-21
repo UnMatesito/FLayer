@@ -16,6 +16,7 @@ import { useColorScheme, useTheme, styled } from '@mui/material/styles';
 import MenuIcon from '@mui/icons-material/Menu';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import QueryStatsIcon from '@mui/icons-material/QueryStats';
 import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered';
 import RedeemIcon from '@mui/icons-material/Redeem';
 import InventoryIcon from '@mui/icons-material/Inventory';
@@ -74,6 +75,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: 'Dashboard', path: '/dashboard', icon: <DashboardIcon />, section: 'General' },
   { label: 'Pedidos', path: '/dashboard/orders', icon: <ReceiptLongIcon />, section: 'General' },
+  { label: 'Reportes', path: '/dashboard/reports', icon: <QueryStatsIcon />, section: 'General' },
   { label: 'Productos', path: '/dashboard/products', icon: <RedeemIcon />, section: 'Catálogo', lowStockKey: 'products' },
   { label: 'Impresoras', path: '/dashboard/printers', icon: <PrinterIcon color="currentColor" />, section: 'Equipo' },
   { label: 'Cola', path: '/dashboard/printer-queue', icon: <FormatListNumberedIcon />, section: 'Equipo' },

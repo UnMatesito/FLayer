@@ -38,6 +38,7 @@ See `docs/context_policy.md` for the full context budget rules.
 | See specs for a specific feature | `specs/<feature>/` |
 | See past sessions | `progress/archive/history.md` (only when explicitly needed) |
 | Context budget rules | `docs/context_policy.md` |
+| Post-MVP ideas (not in `feature_list.json`) | `docs/future_improvements.md` |
 
 ## Principles
 

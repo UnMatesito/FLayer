@@ -60,3 +60,19 @@ Run before any session and before marking a feature `done`:
 - `pytest` passes completely
 
 If `init.sh` is not green, do not advance status in `feature_list.json`.
+
+## Performance Seeding
+
+Seed a large realistic workshop for performance checks:
+
+```bash
+cd src
+poetry run python -m backend.scripts.seed_performance
+```
+
+Defaults: 3,000 orders over 365 days, 500 customers, 48 products, 24
+filaments, 8 printers. Use flags to scale up/down, e.g.
+`--orders 8000 --days 730 --customers 1200`. The seed resets the workshop data
+for `test@flayer.com` (password `test123`) by default; pass `--no-reset` to
+refuse instead. It also creates budgets, status history, stock movements, queue
+history, notes, maintenance, and a public store token.
