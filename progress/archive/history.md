@@ -544,3 +544,39 @@ Output: one commit (`refactor: codebase - …`).
   edits to generated files.
 
 Output: one commit (`docs: codebase - …`).
+
+## Session 34 — 2026-11-15
+
+**Feature:** `reports`
+**Transition:** `spec_ready` → `in_progress` → `done`
+
+- `spec_author` / human refinement: authored and revised spec (R1–R32) for date-ranged analytics, CSV export, and Financial Progress. Zero DB schema changes.
+- `implementer`: implemented backend endpoints (`GET /api/reports/overview`, `GET /api/reports/export`), reporting service, Pydantic response models, frontend page (`/dashboard/reports`), API client, chart metric support, and layout nav item. Verified with 45 backend integration tests, frontend tests, `tsc`, and build.
+- `reviewer`: reviewed traceability R1–R32, verified zero schema changes, all tests pass.
+
+Output: marked `done` in `feature_list.json`.
+
+## Session 35 — 2026-11-21
+
+**Feature:** `reports` (plus maintenance refactors — no SDD cycle)
+**Transition:** committing accumulated working-tree work in logical groups
+
+Organized the uncommitted changes into five commits:
+
+- `refactor: codebase - order statuses as StrEnum` — backend `OrderStatuses`
+  enum replacing string literals across models, schemas, APIs, services, seeds
+  and tests; matching frontend enum in `utils/order.ts`; orders API cleanup
+  (shared fixed-product resolver, lean list query, delivery-cost response).
+- `feat: reports - analytics dashboard with charts, CSV export and financial
+  progress` — reports backend/service/schemas, Nivo charts and podium/treemap
+  frontend, `seed_performance.py` + `make seed-performance`, specs and
+  verification docs, `feature_list.json` → `done`.
+- `refactor: frontend - unify dialogs into right-side drawers` — shared
+  `RightDrawer`, `PrinterFormDrawer` replacing `PrinterFormDialog`, and
+  BudgetForm/printer/product/stock/queue forms migrated to drawers.
+- `feat: email_notifications - branded HTML OTP verification email` —
+  `render_otp_email_template` and multipart `send_otp` with tests.
+- `docs: progress - record reports session and commit organization`.
+
+Verified: 322 backend tests pass; frontend 115/116 with the same pre-existing
+`tests/app/page.test.tsx` R20 hero failure noted in `progress/current.md`.

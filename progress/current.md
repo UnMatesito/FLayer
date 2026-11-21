@@ -1,6 +1,29 @@
 # Current
 
-**Feature:** none — `email_notifications` closed this session.
+**Feature:** none — `reports` completed and reviewer APPROVED this session.
+
+## Active
+
+- Performance seed (2026-11-17): `src/backend/scripts/seed_performance.py`
+  creates a large realistic workshop for `test@flayer.com` (defaults: 3,000
+  orders/365 days, 500 customers, 48 products, 24 filaments, 8 printers) with
+  budgets, status history, stock movements, queue history, notes, maintenance,
+  and a store token. `make seed-performance` runs it. Verified against the
+  test Postgres DB: migrations applied, small seed, reset/idempotency run, and
+  full default seed (3,000 orders) completed in ~3.6s. Reports overview query
+  against the seeded data also succeeded.
+- `reports` revision R33–R38 (2026-11-17): Nivo charts on `/dashboard/reports`
+  (revenue metric/line-bar/cumulative/compare-previous controls, status donut,
+  materials bar), new `top_products` aggregation + chart/list. Verification:
+  319 backend tests, 111 frontend tests, `tsc`, `next build`, ruff all green
+  (1 pre-existing frontend hero test failure, unrelated).
+
+## Done this session
+
+- `reports`: SDD spec prepared (R1-R16, 16 requirements) → `specs/reports/{requirements,design,tasks}.md`; backend `GET /api/reports/overview` + `GET /api/reports/export`, frontend `/dashboard/reports`. `feature_list.json` moved to `spec_ready`. Paused for human approval before implementation.
+- `reports`: human feedback — no DB columns/tables for report calculations. Spec revised: explicit "no persisted calculations, compute on read in `reports_service`" constraint in requirements/design/tasks, "Computed at read time — never stored" table in design, clarified `schemas/reports.py` = Pydantic API models only, fixed `customers.name` reference. Zero schema changes; still `spec_ready`.
+- `docs/future_improvements.md`: new post-MVP backlog doc (idea only, not in `feature_list.json`). Consolidated the non-MVP items scattered across `docs/architecture_full.md` and every `specs/*` "Out of scope"/"Future" section: spreadsheet export, FX/multi-currency, material cost reconciliation, scheduled reports, client portal, invoicing/AFIP, multi-tenant SaaS, multi-filament orders, barcode/QR, auto purchase orders, printer maintenance/remote monitoring, resin printing, printer integration/slicer, dark mode, real-time updates, SMS/TOTP, email template CMS, and more. Promotion rule documented (create feature + SDD flow when it becomes real work).
+- `reports`: human-requested "Financial Progress" added as R17–R32 (revision 2026-11-15). Realized = delivered print orders with a budget, attributed to first `printing` transition; cost = canonical budget `total_before_margin`; delivery charges included; product/unbudgeted excluded from margin but `unbudgeted_delivered` counted; `delivered_orders` operational count by delivery date; previous equivalent window + growth (null when previous=0) for Ganancia bruta, Ticket promedio, Pedidos entregados; new `financial` object in the existing overview response, section inside `/dashboard/reports`. Zero schema changes; still `spec_ready`.
 
 **Post-done fixes (no feature):** three human-reported fixes on `stock_management`
 / `dash_enhancement`, specs updated inline, no SDD cycle opened.
@@ -13,9 +36,20 @@
    missing files (stale DB path no longer 500s `/api/auth/me`), `/uploads` is
    served with nosniff + sandbox CSP + same-origin CORP, and the tab icon
    survives Next.js metadata re-injection (`applyFavicon` collapses duplicate
-   icon links + head `MutationObserver` in `AuthProvider`). Verification: 272
-   backend tests, 101 frontend tests, ruff, tsc, build pass (1 pre-existing
-   frontend failure in `src/app/page.test.tsx` R20 hero, unrelated).
+   icon links + head `MutationObserver` in `AuthProvider`).
+4) OTP email beautification: replaced plain-text-only verification email with a
+   Hallmark-compliant responsive HTML + text multipart email (`render_otp_email_template`
+   in `email_templates/__init__.py`) matching `email_notifications` aesthetics (Flayer logo,
+   brand accent line, centered 36px tabular monospace code card with 10-minute expiry
+   notice, security callout, and safe recipient handling). Verification: 322 backend tests,
+   115 frontend tests, ruff clean.
+5) Filament treemap legibility: replaced single-line centered label with custom
+   top-aligned node hierarchy (`TreemapNode` in `FilamentsTreemap.tsx`) displaying
+   Material (bold 11-12px top line), Brand (medium 10px second line), and Color
+   (regular 9.5px third line) plus optional monospace grams, with per-tile luminance
+   contrast detection, subtle text shadow, soft rounded corners, and adaptive truncation.
+   Replaced circle color indicator with `FilamentIcon` SVG spool in the breakdown table
+   and treemap tooltip. Verification: 115 frontend tests, tsc, next build all pass.
 
 **email_notifications:** DONE — branded customer emails (order received, status change, budget notification on quoting→printing) using dashboard design system (logo, brand color, brand inks, monospace IDs, HTML+text multipart), safe no-op for missing emails, skip flag preserved, order status history recorded and displayed as card timeline in order detail. Implementation per `specs/email_notifications/tasks.md`. Verification: 264 backend tests, 97 frontend tests, tsc, build, ./init.sh pass. Marked `done` in `feature_list.json`.
 
