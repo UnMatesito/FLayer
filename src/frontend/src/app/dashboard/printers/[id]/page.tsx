@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  Button, Chip, CircularProgress, Alert, TextField, Dialog, DialogTitle,
-  DialogContent, DialogActions, Table, TableBody, TableCell,
+  Button, Chip, CircularProgress, Alert, TextField,
+  Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, MenuItem, Select,
   InputLabel, FormControl,
 } from '@mui/material';
@@ -17,8 +17,9 @@ import {
   fetchPrinter, deletePrinter, fetchPrinterMaintenance, createPrinterMaintenance,
   type Printer, type MaintenanceRecord, type MaintenanceType,
 } from '@/app/api';
-import { PrinterFormDialog } from '@/components/PrinterFormDialog';
+import { PrinterFormDrawer } from '@/components/PrinterFormDrawer';
 import { PrinterImage } from '@/components/PrinterImage';
+import RightDrawer from '@/components/RightDrawer';
 
 const MAINTENANCE_TYPES: { value: MaintenanceType; label: string }[] = [
   { value: 'calibration', label: 'Calibración' },
@@ -39,7 +40,7 @@ function maintenanceLabel(type: string) {
   return MAINTENANCE_TYPES.find((t) => t.value === type)?.label ?? type;
 }
 
-function AddMaintenanceDialog({ open, onClose, printerId }: {
+function AddMaintenanceDrawer({ open, onClose, printerId }: {
   open: boolean; onClose: () => void; printerId: string;
 }) {
   const queryClient = useQueryClient();
@@ -67,11 +68,26 @@ function AddMaintenanceDialog({ open, onClose, printerId }: {
   });
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>Agregar mantenimiento</DialogTitle>
-      <DialogContent>
-        <div className="mt-1 flex flex-col gap-2">
-          {error && <Alert severity="error">{error}</Alert>}
+    <RightDrawer
+      open={open}
+      onClose={onClose}
+      width={460}
+      title="Agregar mantenimiento"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button
+            onClick={() => mutation.mutate()}
+            variant="contained"
+            disabled={!date || !description.trim() || mutation.isPending}
+          >
+            {mutation.isPending ? 'Guardando...' : 'Guardar'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        {error && <Alert severity="error">{error}</Alert>}
           <FormControl fullWidth>
             <InputLabel>Tipo</InputLabel>
             <Select
@@ -107,18 +123,7 @@ function AddMaintenanceDialog({ open, onClose, printerId }: {
             slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
           />
         </div>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancelar</Button>
-        <Button
-          onClick={() => mutation.mutate()}
-          variant="contained"
-          disabled={!date || !description.trim() || mutation.isPending}
-        >
-          {mutation.isPending ? 'Guardando...' : 'Guardar'}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    </RightDrawer>
   );
 }
 
@@ -272,8 +277,8 @@ export default function PrinterDetailPage() {
         )}
       </div>
 
-      {printer && <PrinterFormDialog open={editOpen} onClose={() => setEditOpen(false)} printer={printer} />}
-      <AddMaintenanceDialog open={maintenanceOpen} onClose={() => setMaintenanceOpen(false)} printerId={printer.id} />
+      {printer && <PrinterFormDrawer open={editOpen} onClose={() => setEditOpen(false)} printer={printer} />}
+      <AddMaintenanceDrawer open={maintenanceOpen} onClose={() => setMaintenanceOpen(false)} printerId={printer.id} />
     </div>
   );
 }

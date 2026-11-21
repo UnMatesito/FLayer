@@ -19,6 +19,7 @@ import {
   fetchStockMovements, type Filament, type FilamentAdjustResponse, type FilamentSettings,
 } from '@/app/api';
 import { FilamentIcon } from '@/components/FilamentIcon';
+import RightDrawer from '@/components/RightDrawer';
 
 function movementTypeColor(type: string) {
   switch (type) {
@@ -81,7 +82,7 @@ function AdjustWeightDialog({ open, onClose, filamentId }: { open: boolean; onCl
   );
 }
 
-function SettingsDialog({ open, onClose, filament, filamentId }: { open: boolean; onClose: () => void; filament: Filament; filamentId: string }) {
+function SettingsDrawer({ open, onClose, filament, filamentId }: { open: boolean; onClose: () => void; filament: Filament; filamentId: string }) {
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState<FilamentSettings>(filament.settings ?? {});
 
@@ -99,10 +100,21 @@ function SettingsDialog({ open, onClose, filament, filamentId }: { open: boolean
   });
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>Editar configuración de impresión</DialogTitle>
-      <DialogContent>
-        <div className="mt-1 grid grid-cols-2 gap-2">
+    <RightDrawer
+      open={open}
+      onClose={onClose}
+      width={600}
+      title="Editar configuración de impresión"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button onClick={() => mutation.mutate()} variant="contained" disabled={mutation.isPending}>
+            {mutation.isPending ? 'Guardando...' : 'Guardar'}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid grid-cols-2 gap-2">
           <TextField label="Temp. boquilla mín. recomendada" type="number" value={settings.recommended_nozzle_temp_min ?? ''} onChange={(e) => setSetting('recommended_nozzle_temp_min', e.target.value ? Number(e.target.value) : undefined)} fullWidth />
           <TextField label="Temp. boquilla máx. recomendada" type="number" value={settings.recommended_nozzle_temp_max ?? ''} onChange={(e) => setSetting('recommended_nozzle_temp_max', e.target.value ? Number(e.target.value) : undefined)} fullWidth />
           <TextField label="Flow Ratio" type="number" value={settings.flow_ratio ?? ''} onChange={(e) => setSetting('flow_ratio', e.target.value ? Number(e.target.value) : undefined)} fullWidth inputProps={{ step: 0.01 }} />
@@ -118,14 +130,7 @@ function SettingsDialog({ open, onClose, filament, filamentId }: { open: boolean
           </FormControl>
           <TextField label="Temp. cama (°C)" type="number" value={settings.plate_temperature ?? ''} onChange={(e) => setSetting('plate_temperature', e.target.value ? Number(e.target.value) : undefined)} fullWidth />
         </div>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancelar</Button>
-        <Button onClick={() => mutation.mutate()} variant="contained" disabled={mutation.isPending}>
-          {mutation.isPending ? 'Guardando...' : 'Guardar'}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    </RightDrawer>
   );
 }
 
@@ -134,7 +139,7 @@ export default function FilamentDetailPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [adjustDialog, setAdjustDialog] = useState(false);
-  const [settingsDialog, setSettingsDialog] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const { data: filament, isLoading, error } = useQuery<Filament>({
     queryKey: ['filament', id],
@@ -189,7 +194,7 @@ export default function FilamentDetailPage() {
             </div>
           </div>
           <div className="flex gap-1">
-            <Button size="small" variant="outlined" startIcon={<SettingsIcon />} onClick={() => setSettingsDialog(true)}>
+            <Button size="small" variant="outlined" startIcon={<SettingsIcon />} onClick={() => setSettingsOpen(true)}>
               Configuración
             </Button>
             <Button size="small" variant="outlined" startIcon={<EditIcon />} onClick={() => setAdjustDialog(true)}>
@@ -320,7 +325,7 @@ export default function FilamentDetailPage() {
 
       <AdjustWeightDialog open={adjustDialog} onClose={() => setAdjustDialog(false)} filamentId={id} />
       {filament && (
-        <SettingsDialog open={settingsDialog} onClose={() => setSettingsDialog(false)} filament={filament} filamentId={id} />
+        <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} filament={filament} filamentId={id} />
       )}
     </div>
   );

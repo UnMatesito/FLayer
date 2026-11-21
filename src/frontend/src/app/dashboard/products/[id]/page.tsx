@@ -4,7 +4,7 @@ import { useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   Button, Chip, CircularProgress, Alert, TextField, Dialog, DialogTitle,
-  DialogContent, DialogActions, Avatar, Table, TableBody, TableCell, Drawer,
+  DialogContent, DialogActions, Avatar, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -18,6 +18,7 @@ import {
 } from '@/app/api';
 import { useDashboardFeedback } from '../../feedback';
 import { normalizeApiError } from '@/app/error-normalizer';
+import RightDrawer from '@/components/RightDrawer';
 
 function EditProductDrawer({ open, onClose, product }: { open: boolean; onClose: () => void; product: Product }) {
   const queryClient = useQueryClient();
@@ -48,52 +49,52 @@ function EditProductDrawer({ open, onClose, product }: { open: boolean; onClose:
   });
 
   return (
-    <Drawer anchor="right" open={open} onClose={onClose} slotProps={{ paper: { sx: { width: { xs: '100vw', sm: 460 }, maxWidth: '100vw' } } }}>
-      <div className="flex h-full flex-col">
-      <div className="border-b border-line px-3 py-2">
-        <h3 className="text-[1.15rem] font-semibold">Editar producto</h3>
+    <RightDrawer
+      open={open}
+      onClose={onClose}
+      width={460}
+      title="Editar producto"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button onClick={() => mutation.mutate()} variant="contained" disabled={!form.name?.trim() || mutation.isPending}>
+            {mutation.isPending ? 'Guardando...' : 'Guardar'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        {error && <p className="text-sm text-error">{error}</p>}
+        <TextField
+          label="Nombre"
+          value={form.name ?? ''}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          fullWidth required
+        />
+        <TextField
+          label="Precio"
+          type="number"
+          value={form.price ?? ''}
+          onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
+          fullWidth required
+          slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
+        />
+        <TextField
+          label="Descripción"
+          value={form.description ?? ''}
+          onChange={(e) => setForm({ ...form, description: e.target.value })}
+          fullWidth multiline rows={3}
+        />
+        <TextField
+          label="Stock"
+          type="number"
+          value={form.stock_quantity ?? ''}
+          onChange={(e) => setForm({ ...form, stock_quantity: Number(e.target.value) })}
+          fullWidth
+          slotProps={{ htmlInput: { min: 0, step: 1 } }}
+        />
       </div>
-      <div className="flex-1 overflow-y-auto p-3">
-        <div className="mt-1 flex flex-col gap-2">
-          {error && <p className="text-sm text-error">{error}</p>}
-          <TextField
-            label="Nombre"
-            value={form.name ?? ''}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            fullWidth required
-          />
-          <TextField
-            label="Precio"
-            type="number"
-            value={form.price ?? ''}
-            onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
-            fullWidth required
-            slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
-          />
-          <TextField
-            label="Descripción"
-            value={form.description ?? ''}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-            fullWidth multiline rows={3}
-          />
-          <TextField
-            label="Stock"
-            type="number"
-            value={form.stock_quantity ?? ''}
-            onChange={(e) => setForm({ ...form, stock_quantity: Number(e.target.value) })}
-            fullWidth
-            slotProps={{ htmlInput: { min: 0, step: 1 } }}
-          />
-        </div>
-      </div>
-      <div className="flex justify-end gap-1 border-t border-line p-2">
-        <Button onClick={onClose}>Cancelar</Button>
-        <Button onClick={() => mutation.mutate()} variant="contained" disabled={!form.name?.trim() || mutation.isPending}>
-          {mutation.isPending ? 'Guardando...' : 'Guardar'}
-        </Button>
-      </div>
-      </div>
-    </Drawer>
+    </RightDrawer>
   );
 }
 

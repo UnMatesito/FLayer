@@ -33,6 +33,7 @@ import {
 } from '@/app/api';
 import { normalizeApiError } from '@/app/error-normalizer';
 import Pagination, { usePagination } from '@/components/Pagination';
+import RightDrawer from '@/components/RightDrawer';
 import { useDashboardFeedback } from '../feedback';
 
 const ORDER_STORAGE_KEY = 'flayer-printer-queue-order:v1';
@@ -89,7 +90,7 @@ function SixDotGrabber({ onDragStart }: { onDragStart: () => void }) {
   );
 }
 
-function ManualItemDialog({
+function ManualItemDrawer({
   open,
   onClose,
   onSubmit,
@@ -123,9 +124,19 @@ function ManualItemDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Agregar trabajo manual</DialogTitle>
-      <DialogContent className="flex flex-col gap-2 pt-2">
+    <RightDrawer
+      open={open}
+      onClose={onClose}
+      width={480}
+      title="Agregar trabajo manual"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="contained" onClick={handleSubmit} disabled={isPending}>Agregar</Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2">
         {(localError || error) && <Alert severity="error">{localError || error}</Alert>}
         <TextField
           label="Título"
@@ -145,12 +156,8 @@ function ManualItemDialog({
           multiline
           minRows={3}
         />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancelar</Button>
-        <Button variant="contained" onClick={handleSubmit} disabled={isPending}>Agregar</Button>
-      </DialogActions>
-    </Dialog>
+      </div>
+    </RightDrawer>
   );
 }
 
@@ -417,7 +424,7 @@ export default function PrinterQueuePage() {
         )}
       </section>
 
-      <ManualItemDialog
+      <ManualItemDrawer
         open={manualOpen}
         onClose={() => setManualOpen(false)}
         onSubmit={(title, notes) => selectedQueue && createMutation.mutate({ printer_id: selectedQueue.printer.id, title, notes })}

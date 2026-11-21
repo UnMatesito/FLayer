@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import {
-  Button, Chip, CircularProgress, Drawer, FormControl, IconButton, InputLabel, MenuItem,
+  Button, Chip, CircularProgress, FormControl, IconButton, InputLabel, MenuItem,
   Select, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -14,6 +14,7 @@ import {
   fetchSupplies, createSupply, updateSupply, adjustSupply, type Supply, type SupplyCreate,
 } from '@/app/api';
 import Pagination, { usePagination } from '@/components/Pagination';
+import RightDrawer from '@/components/RightDrawer';
 import { useDashboardFeedback } from '../../feedback';
 import { normalizeApiError } from '@/app/error-normalizer';
 
@@ -44,32 +45,32 @@ function AddSupplyDrawer({ open, onClose }: { open: boolean; onClose: () => void
   });
 
   return (
-    <Drawer anchor="right" open={open} onClose={onClose} slotProps={{ paper: { sx: { width: { xs: '100vw', sm: 430 }, maxWidth: '100vw' } } }}>
-      <div className="flex h-full flex-col">
-      <div className="border-b border-line px-3 py-2">
-        <h3 className="text-[1.15rem] font-semibold">Agregar Insumo</h3>
+    <RightDrawer
+      open={open}
+      onClose={onClose}
+      width={430}
+      title="Agregar insumo"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button onClick={() => mutation.mutate()} variant="contained" disabled={!form.name || mutation.isPending}>
+            {mutation.isPending ? 'Guardando...' : 'Guardar'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        <TextField label="Nombre" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} fullWidth required />
+        <TextField label="Cantidad" type="number" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })} fullWidth />
+        <FormControl fullWidth>
+          <InputLabel>Unidad</InputLabel>
+          <Select value={form.unit} label="Unidad" onChange={(e) => setForm({ ...form, unit: e.target.value })}>
+            {SUPPLY_UNITS.map((u) => <MenuItem key={u} value={u}>{u}</MenuItem>)}
+          </Select>
+        </FormControl>
+        <TextField label="Stock mínimo de advertencia" type="number" value={form.min_stock_warning} onChange={(e) => setForm({ ...form, min_stock_warning: Number(e.target.value) })} fullWidth />
       </div>
-      <div className="flex-1 overflow-y-auto p-3">
-        <div className="mt-2 flex flex-col gap-2">
-          <TextField label="Nombre" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} fullWidth required />
-          <TextField label="Cantidad" type="number" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })} fullWidth />
-          <FormControl fullWidth>
-            <InputLabel>Unidad</InputLabel>
-            <Select value={form.unit} label="Unidad" onChange={(e) => setForm({ ...form, unit: e.target.value })}>
-              {SUPPLY_UNITS.map((u) => <MenuItem key={u} value={u}>{u}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <TextField label="Stock mínimo de advertencia" type="number" value={form.min_stock_warning} onChange={(e) => setForm({ ...form, min_stock_warning: Number(e.target.value) })} fullWidth />
-        </div>
-      </div>
-      <div className="flex justify-end gap-1 border-t border-line p-2">
-        <Button onClick={onClose}>Cancelar</Button>
-        <Button onClick={() => mutation.mutate()} variant="contained" disabled={!form.name || mutation.isPending}>
-          {mutation.isPending ? 'Guardando...' : 'Guardar'}
-        </Button>
-      </div>
-      </div>
-    </Drawer>
+    </RightDrawer>
   );
 }
 

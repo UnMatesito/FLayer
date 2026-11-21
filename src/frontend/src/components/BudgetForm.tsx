@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import type { ReactNode } from 'react';
 import {
-  Dialog, DialogTitle, DialogContent, DialogActions,
-  Button, TextField, IconButton,
+  Button, TextField, IconButton, InputAdornment, Box,
   FormControl, InputLabel, Select, MenuItem, Switch, FormControlLabel,
-  CircularProgress, Alert, Table, TableBody, TableCell, TableHead, TableRow,
+  CircularProgress, Alert, Table, TableBody, TableCell, TableRow,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -18,6 +18,7 @@ import {
 } from '@/app/api';
 import { useAuth } from '@/app/auth-context';
 import { normalizeApiError, normalizeBudgetMarginError } from '@/app/error-normalizer';
+import RightDrawer from '@/components/RightDrawer';
 
 interface FilamentItem {
   product_id: string | null;
@@ -38,6 +39,37 @@ function itemKey(index: number) {
 
 function marginTypeFor(multiplier: number): BudgetMarginType {
   return BUDGET_MARGIN_OPTIONS.find((option) => option.multiplier === multiplier)?.value ?? 'custom';
+}
+
+function BudgetSection({
+  step,
+  title,
+  description,
+  children,
+}: {
+  step: number;
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-md border border-line bg-snow p-3">
+      <div className="mb-3 flex items-start gap-2">
+        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-canvas text-xs font-semibold text-slate">
+          {step}
+        </span>
+        <div>
+          <h4 className="text-sm font-semibold text-ink">{title}</h4>
+          {description && <p className="text-xs text-slate">{description}</p>}
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">{children}</div>
+    </section>
+  );
+}
+
+function MoneyAdornment({ currency }: { currency: Currency }) {
+  return <InputAdornment position="start">{currencySymbol(currency)}</InputAdornment>;
 }
 
 export default function BudgetForm({ open, onClose, orderId, existingBudget }: Props) {
@@ -217,13 +249,56 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>
-        {existingBudget ? 'Editar presupuesto' : 'Generar presupuesto'}
-      </DialogTitle>
-      <DialogContent>
-        <div className="mt-1 flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+    <RightDrawer
+      open={open}
+      onClose={onClose}
+      width={600}
+      title={existingBudget ? 'Editar presupuesto' : 'Generar presupuesto'}
+      subtitle="El precio se recalcula automáticamente mientras editás."
+      summary={
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="text-xs uppercase tracking-wide text-slate">Precio final</p>
+            {preview ? (
+              <p className="text-[1.35rem] font-semibold leading-tight text-ink">
+                {currencySymbol(preview.currency)}{preview.final_price.toFixed(2)}
+              </p>
+            ) : (
+              <p className="text-sm text-slate">
+                {previewError ? 'Sin calcular' : 'Calculando...'}
+              </p>
+            )}
+          </div>
+          {preview && (
+            <div className="text-right text-xs text-slate">
+              <p>Subtotal + margen: {currencySymbol(preview.currency)}{preview.total_before_margin.toFixed(2)}</p>
+              <p>Margen ×{preview.margin_multiplier}</p>
+              {preview.manual_price != null && <p>Precio manual activo</p>}
+            </div>
+          )}
+        </div>
+      }
+      footer={
+        <>
+          <Button onClick={onClose} disabled={saveMutation.isPending}>Cancelar</Button>
+          <Button
+            variant="contained"
+            onClick={submitBudget}
+            disabled={saveMutation.isPending}
+            startIcon={saveMutation.isPending ? <CircularProgress size={18} /> : undefined}
+          >
+            {saveMutation.isPending ? 'Guardando...' : 'Guardar'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <BudgetSection
+          step={1}
+          title="Producción"
+          description="Equipo y tiempo que definen energía y amortización."
+        >
+          <div className="flex flex-wrap items-end gap-2">
             <FormControl size="small" sx={{ width: 150 }}>
               <InputLabel>Moneda</InputLabel>
               <Select<string>
@@ -238,7 +313,7 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
                 ))}
               </Select>
             </FormControl>
-            <FormControl size="small" sx={{ minWidth: 220 }}>
+            <FormControl size="small" sx={{ flex: 1, minWidth: 220 }}>
               <InputLabel>Impresora</InputLabel>
               <Select<string>
                 value={printerId}
@@ -254,87 +329,14 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
               </Select>
             </FormControl>
           </div>
-
-          {!useManualFilament && (
-            <div>
-              <p className="mb-1 text-sm font-medium">Filamentos</p>
-              {items.map((item, idx) => (
-                <div key={itemKey(idx)} className="flex flex-wrap items-center gap-2">
-                  <FormControl size="small" sx={{ minWidth: 220 }}>
-                    <InputLabel>Producto</InputLabel>
-                    <Select<string>
-                      value={item.product_id ?? ''}
-                      label="Producto"
-                      onChange={(e) => handleFilamentSelect(idx, e.target.value)}
-                    >
-                      {filaments?.map((f) => (
-                        <MenuItem key={f.id} value={f.id}>
-                          {f.color_name} — {f.filament_type} (${f.price_per_kg}/kg)
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                  <TextField
-                    label="Gramos"
-                    type="number"
-                    size="small"
-                    value={item.grams || ''}
-                    onChange={(e) => updateItem(idx, 'grams', parseFloat(e.target.value) || 0)}
-                    sx={{ width: 100 }}
-                    slotProps={{ htmlInput: { min: 1 } }}
-                  />
-                  <IconButton size="small" color="error" onClick={() => removeItem(idx)} disabled={items.length <= 1}>
-                    <DeleteIcon />
-                  </IconButton>
-                </div>
-              ))}
-              <Button startIcon={<AddIcon />} size="small" onClick={addItem} sx={{ mt: 1 }}>
-                Agregar filamento
-              </Button>
-            </div>
-          )}
-
-          <FormControlLabel
-            control={
-              <Switch
-                checked={useManualFilament}
-                onChange={(e) => setUseManualFilament(e.target.checked)}
-              />
-            }
-            label="Costo manual de filamento"
-          />
-
-          {useManualFilament && (
-            <div className="flex flex-wrap items-center gap-2">
-              <TextField
-                label="Costo manual de filamento"
-                type="number"
-                value={manualFilamentCost}
-                onChange={(e) => setManualFilamentCost(e.target.value)}
-                size="small"
-                sx={{ width: 200 }}
-                slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
-              />
-              <TextField
-                label="Gramos"
-                type="number"
-                value={manualGrams}
-                onChange={(e) => setManualGrams(e.target.value)}
-                size="small"
-                sx={{ width: 100 }}
-                slotProps={{ htmlInput: { min: 1 } }}
-              />
-            </div>
-          )}
-
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <TextField
               label="Horas"
               type="number"
               value={hours}
               onChange={(e) => setHours(e.target.value)}
               size="small"
-              sx={{ width: 100 }}
+              sx={{ width: 110 }}
               slotProps={{ htmlInput: { min: 0 } }}
             />
             <TextField
@@ -343,22 +345,128 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
               value={minutes}
               onChange={(e) => setMinutes(e.target.value)}
               size="small"
-              sx={{ width: 100 }}
+              sx={{ width: 110 }}
               slotProps={{ htmlInput: { min: 0, max: 59 } }}
             />
           </div>
+        </BudgetSection>
 
+        <BudgetSection
+          step={2}
+          title="Materiales"
+          description={useManualFilament
+            ? 'Cargá un costo total de filamento cuando todavía no sabés qué materiales vas a usar.'
+            : 'Elegí los filamentos y los gramos que necesita la pieza.'}
+        >
+          <FormControlLabel
+            control={
+              <Switch
+                checked={useManualFilament}
+                onChange={(e) => setUseManualFilament(e.target.checked)}
+              />
+            }
+            label="Usar costo manual de filamento"
+          />
+
+          {useManualFilament ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <TextField
+                label="Costo manual de filamento"
+                type="number"
+                value={manualFilamentCost}
+                onChange={(e) => setManualFilamentCost(e.target.value)}
+                size="small"
+                sx={{ width: 240 }}
+                slotProps={{
+                  input: { startAdornment: <MoneyAdornment currency={currency} /> },
+                  htmlInput: { min: 0, step: 0.01 },
+                }}
+              />
+              <TextField
+                label="Gramos"
+                type="number"
+                value={manualGrams}
+                onChange={(e) => setManualGrams(e.target.value)}
+                size="small"
+                sx={{ width: 110 }}
+                slotProps={{ htmlInput: { min: 1 } }}
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {items.map((item, idx) => (
+                <div key={itemKey(idx)} className="rounded-md border border-line bg-canvas p-2">
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate">Filamento {idx + 1}</span>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      aria-label={`Quitar filamento ${idx + 1}`}
+                      onClick={() => removeItem(idx)}
+                      disabled={items.length <= 1}
+                    >
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </div>
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) 110px' },
+                      gap: 2,
+                    }}
+                  >
+                    <FormControl size="small" fullWidth>
+                      <InputLabel>Producto</InputLabel>
+                      <Select<string>
+                        value={item.product_id ?? ''}
+                        label="Producto"
+                        onChange={(e) => handleFilamentSelect(idx, e.target.value)}
+                      >
+                        {filaments?.map((f) => (
+                          <MenuItem key={f.id} value={f.id}>
+                            {f.color_name} — {f.filament_type} ({currencySymbol(currency)}{f.price_per_kg}/kg)
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                    <TextField
+                      label="Gramos"
+                      type="number"
+                      size="small"
+                      value={item.grams || ''}
+                      onChange={(e) => updateItem(idx, 'grams', parseFloat(e.target.value) || 0)}
+                      fullWidth
+                      slotProps={{ htmlInput: { min: 1 } }}
+                    />
+                  </Box>
+                </div>
+              ))}
+              <Button startIcon={<AddIcon />} size="small" onClick={addItem} sx={{ alignSelf: 'flex-start' }}>
+                Agregar filamento
+              </Button>
+            </div>
+          )}
+        </BudgetSection>
+
+        <BudgetSection
+          step={3}
+          title="Costos adicionales"
+          description="Sumá gastos que no dependen del filamento ni del tiempo de impresión."
+        >
           <TextField
             label="Costos extra"
             type="number"
             value={extraCosts}
             onChange={(e) => setExtraCosts(e.target.value)}
             size="small"
-            sx={{ width: 200 }}
-            slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
+            sx={{ width: 240 }}
+            helperText="Pintura, consumibles, embalaje u otros gastos."
+            slotProps={{
+              input: { startAdornment: <MoneyAdornment currency={currency} /> },
+              htmlInput: { min: 0, step: 0.01 },
+            }}
           />
-
-          <div className="rounded-md border border-line p-2">
+          <div className="rounded-md border border-line bg-canvas p-2">
             <FormControlLabel
               control={
                 <Switch
@@ -369,7 +477,7 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
               label="Requiere post-procesado"
             />
             {postProcessingEnabled && (
-              <div className="mt-1 flex flex-wrap gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <TextField
                   label="Ensamble"
                   type="number"
@@ -377,7 +485,10 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
                   onChange={(e) => setAssemblyCost(e.target.value)}
                   size="small"
                   sx={{ width: 150 }}
-                  slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
+                  slotProps={{
+                    input: { startAdornment: <MoneyAdornment currency={currency} /> },
+                    htmlInput: { min: 0, step: 0.01 },
+                  }}
                 />
                 <TextField
                   label="Lijado"
@@ -386,7 +497,10 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
                   onChange={(e) => setSandingCost(e.target.value)}
                   size="small"
                   sx={{ width: 150 }}
-                  slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
+                  slotProps={{
+                    input: { startAdornment: <MoneyAdornment currency={currency} /> },
+                    htmlInput: { min: 0, step: 0.01 },
+                  }}
                 />
                 <TextField
                   label="Pintura / barniz"
@@ -395,53 +509,75 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
                   onChange={(e) => setPaintingCost(e.target.value)}
                   size="small"
                   sx={{ width: 170 }}
-                  slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
+                  slotProps={{
+                    input: { startAdornment: <MoneyAdornment currency={currency} /> },
+                    htmlInput: { min: 0, step: 0.01 },
+                  }}
                 />
               </div>
             )}
           </div>
+        </BudgetSection>
 
-          <div className="rounded-md border border-line p-2">
-            <p className="mb-2 text-sm font-medium">Margen de ganancia</p>
-            <div className="mb-2 flex flex-wrap gap-1">
+        <BudgetSection
+          step={4}
+          title="Precio de venta"
+          description="El margen se aplica sobre el costo total. También podés fijar un precio manual."
+        >
+          <div>
+            <p className="mb-1 text-xs font-medium text-slate">Margen de ganancia</p>
+            <div className="grid grid-cols-2 gap-1">
               {BUDGET_MARGIN_OPTIONS.map((option) => (
                 <Button
                   key={option.value}
+                  aria-label={option.label}
                   size="small"
                   variant={parsedMargin === option.multiplier ? 'contained' : 'outlined'}
                   onClick={() => setMarginMultiplier(String(option.multiplier))}
+                  sx={{ justifyContent: 'flex-start', px: 1.25, py: 0.75, textAlign: 'left' }}
                 >
-                  {option.label}
+                  <span className="flex flex-col items-start leading-tight">
+                    <span className="text-sm font-semibold">{option.label}</span>
+                    <span className="text-[0.65rem] font-normal opacity-70">{option.reference}</span>
+                  </span>
                 </Button>
               ))}
             </div>
-            <TextField
-              label="Multiplicador"
-              type="number"
-              value={marginMultiplier}
-              onChange={(e) => { setMarginMultiplier(e.target.value); setMarginError(null); }}
-              size="small"
-              sx={{ width: 240 }}
-              slotProps={{ htmlInput: { min: 0.01, max: 100, step: 0.1 } }}
-              error={!!marginError}
-              helperText={marginError ?? 'Los botones son referencias; otros valores válidos se usan como personalizado.'}
-            />
-            <p className="mt-1 text-xs text-slate">
-              Referencia: {selectedMarginOption ? `${selectedMarginOption.label} ${selectedMarginOption.reference}` : 'Personalizado'}
-            </p>
           </div>
-
+          <TextField
+            label="Multiplicador"
+            type="number"
+            value={marginMultiplier}
+            onChange={(e) => { setMarginMultiplier(e.target.value); setMarginError(null); }}
+            size="small"
+            sx={{ width: 280 }}
+            slotProps={{ htmlInput: { min: 0.01, max: 100, step: 0.1 } }}
+            error={!!marginError}
+            helperText={marginError ?? 'Los botones son referencias; otros valores válidos se usan como personalizado.'}
+          />
+          <p className="text-xs text-slate">
+            Referencia: {selectedMarginOption ? `${selectedMarginOption.reference} (${selectedMarginOption.label})` : 'Personalizado'}
+          </p>
           <TextField
             label="Precio manual (opcional)"
             type="number"
             value={manualPrice}
             onChange={(e) => setManualPrice(e.target.value)}
             size="small"
-            sx={{ width: 200 }}
-            slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
-            helperText="Si se define, se usa este precio en vez del calculado"
+            sx={{ width: 240 }}
+            helperText="Si se define, reemplaza el precio calculado."
+            slotProps={{
+              input: { startAdornment: <MoneyAdornment currency={currency} /> },
+              htmlInput: { min: 0, step: 0.01 },
+            }}
           />
+        </BudgetSection>
 
+        <BudgetSection
+          step={5}
+          title="Notas"
+          description="Opcional. Podés dejar detalles del presupuesto."
+        >
           <TextField
             label="Notas"
             value={notes}
@@ -451,16 +587,21 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
             size="small"
             fullWidth
           />
+        </BudgetSection>
 
-          {preview && (
-            <div className="rounded-md bg-canvas p-2">
-              <p className="mb-1 text-sm font-semibold">
-                Previsualización
-              </p>
-              <p className="mb-1 text-xs text-slate">
+        <div className="rounded-md border border-line bg-canvas p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold">Previsualización</p>
+            {preview && (
+              <p className="text-xs text-slate">
                 {preview.printer_name ? `Impresora: ${preview.printer_name}` : 'Parámetros por defecto'}
-                {' — '}{preview.power_watts?.toFixed(0) ?? '120'}W, {preview.lifespan_hours?.toFixed(0) ?? MACHINE_DEFAULT_FALLBACKS[preview.currency].lifespan_hours}h,
-                repuestos {currencySymbol(preview.currency)}{preview.spare_parts_cost?.toFixed(2) ?? '150000.00'}
+              </p>
+            )}
+          </div>
+          {preview ? (
+            <>
+              <p className="mb-2 text-xs text-slate">
+                {preview.power_watts?.toFixed(0) ?? '120'}W · {preview.lifespan_hours?.toFixed(0) ?? MACHINE_DEFAULT_FALLBACKS[preview.currency].lifespan_hours}h de vida útil · repuestos {currencySymbol(preview.currency)}{preview.spare_parts_cost?.toFixed(2) ?? '150000.00'}
               </p>
               <Table size="small">
                 <TableBody>
@@ -509,33 +650,24 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
                   </TableRow>
                 </TableBody>
               </Table>
-            </div>
+            </>
+          ) : (
+            <p className="text-sm text-slate">
+              Completá los datos para ver el cálculo automático.
+            </p>
           )}
-
           {previewError && (
-            <Alert severity="info" sx={{ fontSize: '0.85rem' }}>
+            <Alert severity="info" sx={{ fontSize: '0.85rem', mt: 1 }}>
               {previewError}
             </Alert>
           )}
-
           {saveMutation.isError && (
-            <Alert severity="error">
+            <Alert severity="error" sx={{ mt: 1 }}>
               {saveMutation.error instanceof Error ? saveMutation.error.message : 'Error al guardar'}
             </Alert>
           )}
         </div>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={saveMutation.isPending}>Cancelar</Button>
-        <Button
-          variant="contained"
-          onClick={submitBudget}
-          disabled={saveMutation.isPending}
-          startIcon={saveMutation.isPending ? <CircularProgress size={18} /> : undefined}
-        >
-          {saveMutation.isPending ? 'Guardando...' : 'Guardar'}
-        </Button>
-      </DialogActions>
-    </Dialog>
+      </div>
+    </RightDrawer>
   );
 }

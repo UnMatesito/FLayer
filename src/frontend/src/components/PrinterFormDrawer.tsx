@@ -5,7 +5,6 @@ import {
   Autocomplete,
   Button,
   Chip,
-  Drawer,
   TextField,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -19,6 +18,7 @@ import {
   type PrinterUpdate,
 } from '@/app/api';
 import { PrinterImage } from '@/components/PrinterImage';
+import RightDrawer from '@/components/RightDrawer';
 import { useDashboardFeedback } from '@/app/dashboard/feedback';
 import { normalizeApiError } from '@/app/error-normalizer';
 
@@ -50,7 +50,7 @@ function toForm(printer?: Printer): FormState {
   };
 }
 
-export function PrinterFormDialog({
+export function PrinterFormDrawer({
   open,
   onClose,
   printer,
@@ -116,15 +116,27 @@ export function PrinterFormDialog({
   const set = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
 
   return (
-    <Drawer anchor="right" open={open} onClose={onClose} slotProps={{ paper: { sx: { width: { xs: '100vw', sm: 500 }, maxWidth: '100vw' } } }}>
-      <div className="flex h-full flex-col">
-      <div className="border-b border-line px-3 py-2">
-        <h3 className="text-[1.15rem] font-semibold">{isEdit ? 'Editar impresora' : 'Agregar impresora'}</h3>
-        <p className="text-sm text-slate">Panel lateral para no perder el contexto de la grilla.</p>
-      </div>
-      <div className="flex-1 overflow-y-auto p-3">
-        <div className="mt-1 flex flex-col gap-2">
-          {error && <p className="text-sm text-error">{error}</p>}
+    <RightDrawer
+      open={open}
+      onClose={onClose}
+      width={500}
+      title={isEdit ? 'Editar impresora' : 'Agregar impresora'}
+      subtitle="Panel lateral para no perder el contexto de la grilla."
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button
+            onClick={() => mutation.mutate()}
+            variant="contained"
+            disabled={!form.name.trim() || mutation.isPending}
+          >
+            {mutation.isPending ? 'Guardando...' : 'Guardar'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        {error && <p className="text-sm text-error">{error}</p>}
           <TextField
             label="Nombre"
             value={form.name}
@@ -227,19 +239,7 @@ export function PrinterFormDialog({
             onChange={(e) => set({ notes: e.target.value })}
             fullWidth multiline rows={2}
           />
-        </div>
       </div>
-      <div className="flex justify-end gap-1 border-t border-line p-2">
-        <Button onClick={onClose}>Cancelar</Button>
-        <Button
-          onClick={() => mutation.mutate()}
-          variant="contained"
-          disabled={!form.name.trim() || mutation.isPending}
-        >
-          {mutation.isPending ? 'Guardando...' : 'Guardar'}
-        </Button>
-      </div>
-      </div>
-    </Drawer>
+    </RightDrawer>
   );
 }

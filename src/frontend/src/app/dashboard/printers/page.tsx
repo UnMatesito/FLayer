@@ -13,7 +13,7 @@ import ScheduleIcon from '@mui/icons-material/Schedule';
 import PaymentsIcon from '@mui/icons-material/Payments';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchPrinters, deletePrinter, type Printer } from '@/app/api';
-import { PrinterFormDialog } from '@/components/PrinterFormDialog';
+import { PrinterFormDrawer } from '@/components/PrinterFormDrawer';
 import { PrinterImage } from '@/components/PrinterImage';
 import { useDashboardFeedback } from '../feedback';
 import { normalizeApiError } from '@/app/error-normalizer';
@@ -129,9 +129,9 @@ export default function PrintersPage() {
         </div>
       )}
 
-      <PrinterFormDialog open={createOpen} onClose={() => setCreateOpen(false)} />
+      <PrinterFormDrawer open={createOpen} onClose={() => setCreateOpen(false)} />
       {editing && (
-        <PrinterFormDialog open onClose={() => setEditing(null)} printer={editing} />
+        <PrinterFormDrawer open onClose={() => setEditing(null)} printer={editing} />
       )}
     </div>
   );

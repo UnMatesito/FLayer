@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Button, Chip, CircularProgress, Collapse, Drawer, FormControl, IconButton, InputLabel,
+  Button, Chip, CircularProgress, Collapse, FormControl, IconButton, InputLabel,
   MenuItem, Select, Table, TableBody, TableCell,
   TableHead, TableRow, TextField,
 } from '@mui/material';
@@ -24,6 +24,7 @@ import { useAuth } from '@/app/auth-context';
 import { FilamentIcon } from '@/components/FilamentIcon';
 import BrandColorPicker from '@/components/BrandColorPicker';
 import Pagination, { usePagination } from '@/components/Pagination';
+import RightDrawer from '@/components/RightDrawer';
 import { useDashboardFeedback } from '../../feedback';
 import { normalizeApiError } from '@/app/error-normalizer';
 
@@ -86,13 +87,21 @@ function AddFilamentDrawer({ open, onClose }: { open: boolean; onClose: () => vo
   });
 
   return (
-    <Drawer anchor="right" open={open} onClose={onClose} slotProps={{ paper: { sx: { width: { xs: '100vw', sm: 540 }, maxWidth: '100vw' } } }}>
-      <div className="flex h-full flex-col">
-      <div className="border-b border-line px-3 py-2">
-        <h3 className="text-[1.15rem] font-semibold">Agregar Filamento</h3>
-      </div>
-      <div className="flex-1 overflow-y-auto p-3">
-        <div className="mt-2 flex flex-col gap-2">
+    <RightDrawer
+      open={open}
+      onClose={onClose}
+      width={540}
+      title="Agregar filamento"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button onClick={() => mutation.mutate()} variant="contained" disabled={!form.color_name || mutation.isPending}>
+            {mutation.isPending ? 'Guardando...' : 'Guardar'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2">
           <TextField label="Nombre de color" value={form.color_name} onChange={(e) => setForm({ ...form, color_name: e.target.value })} fullWidth required />
           <TextField label="Marca" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} fullWidth />
           <BrandColorPicker
@@ -148,16 +157,8 @@ function AddFilamentDrawer({ open, onClose }: { open: boolean; onClose: () => vo
               <TextField label="Temp. cama (°C)" type="number" value={form.settings?.plate_temperature ?? ''} onChange={(e) => setSetting('plate_temperature', e.target.value ? Number(e.target.value) : undefined)} fullWidth />
             </div>
           </Collapse>
-        </div>
       </div>
-      <div className="flex justify-end gap-1 border-t border-line p-2">
-        <Button onClick={onClose}>Cancelar</Button>
-          <Button onClick={() => mutation.mutate()} variant="contained" disabled={!form.color_name || mutation.isPending}>
-          {mutation.isPending ? 'Guardando...' : 'Guardar'}
-        </Button>
-      </div>
-      </div>
-    </Drawer>
+    </RightDrawer>
   );
 }
 

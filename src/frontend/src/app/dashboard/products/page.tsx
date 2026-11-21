@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Button, Chip, CircularProgress, Drawer, TextField, IconButton, FormControl, InputLabel, MenuItem, Select,
+  Button, Chip, CircularProgress, TextField, IconButton, FormControl, InputLabel, MenuItem, Select,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import ArchiveIcon from '@mui/icons-material/Archive';
@@ -15,6 +15,7 @@ import {
   type Product, type ProductCreate,
 } from '@/app/api';
 import Pagination, { usePagination } from '@/components/Pagination';
+import RightDrawer from '@/components/RightDrawer';
 import { useDashboardFeedback } from '../feedback';
 import { normalizeApiError } from '@/app/error-normalizer';
 
@@ -42,34 +43,34 @@ function AddProductDrawer({ open, onClose }: { open: boolean; onClose: () => voi
   });
 
   return (
-    <Drawer anchor="right" open={open} onClose={onClose} slotProps={{ paper: { sx: { width: { xs: '100vw', sm: 460 }, maxWidth: '100vw' } } }}>
-      <div className="flex h-full flex-col">
-      <div className="border-b border-line px-3 py-2">
-        <h3 className="text-[1.15rem] font-semibold">Agregar producto</h3>
-        <p className="text-sm text-slate">La lista queda visible detrás del panel.</p>
+    <RightDrawer
+      open={open}
+      onClose={onClose}
+      width={460}
+      title="Agregar producto"
+      subtitle="La lista queda visible detrás del panel."
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button onClick={() => mutation.mutate()} variant="contained" disabled={!form.name.trim() || mutation.isPending}>
+            {mutation.isPending ? 'Guardando...' : 'Guardar'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        {error && <p className="text-sm text-error">{error}</p>}
+        <TextField label="Nombre" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+          fullWidth required error={!form.name.trim() && form.name.length > 0} />
+        <TextField label="Precio" type="number" value={form.price} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
+          fullWidth required slotProps={{ htmlInput: { min: 0, step: 0.01 } }} />
+        <TextField label="Descripción" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}
+          fullWidth multiline rows={3} />
+        <TextField label="Stock inicial" type="number" value={form.stock_quantity}
+          onChange={(e) => setForm({ ...form, stock_quantity: Number(e.target.value) })}
+          fullWidth slotProps={{ htmlInput: { min: 0, step: 1 } }} />
       </div>
-      <div className="flex-1 overflow-y-auto p-3">
-        <div className="mt-1 flex flex-col gap-2">
-          {error && <p className="text-sm text-error">{error}</p>}
-          <TextField label="Nombre" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-            fullWidth required error={!form.name.trim() && form.name.length > 0} />
-          <TextField label="Precio" type="number" value={form.price} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
-            fullWidth required slotProps={{ htmlInput: { min: 0, step: 0.01 } }} />
-          <TextField label="Descripción" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}
-            fullWidth multiline rows={3} />
-          <TextField label="Stock inicial" type="number" value={form.stock_quantity}
-            onChange={(e) => setForm({ ...form, stock_quantity: Number(e.target.value) })}
-            fullWidth slotProps={{ htmlInput: { min: 0, step: 1 } }} />
-        </div>
-      </div>
-      <div className="flex justify-end gap-1 border-t border-line p-2">
-        <Button onClick={onClose}>Cancelar</Button>
-        <Button onClick={() => mutation.mutate()} variant="contained" disabled={!form.name.trim() || mutation.isPending}>
-          {mutation.isPending ? 'Guardando...' : 'Guardar'}
-        </Button>
-      </div>
-      </div>
-    </Drawer>
+    </RightDrawer>
   );
 }
 
