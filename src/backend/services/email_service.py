@@ -7,9 +7,11 @@ from typing import Optional
 from backend.config import settings
 from backend.models.budget import Budget
 from backend.models.order import Order
+from backend.models.order_status import OrderStatuses
 from backend.models.user import User
 from backend.services.email_templates import (
     render_email_template,
+    render_otp_email_template,
     render_budget_breakdown_html,
     render_product_cards_html,
     render_callout_html,
@@ -136,21 +138,8 @@ class SmtpEmailService(EmailService):
         self._safe_send(to, f"{_order_subject_prefix(order, customer_name)} recibido", html_body, text_body)
 
     async def send_otp(self, to: str, code: str) -> None:
-        # OTP emails remain simple and unbranded for security
-        if not to or not to.strip():
-            self._logger.info("OTP email skipped: missing recipient")
-            return
-
-        msg = EmailMessage()
-        msg["Subject"] = "Tu código de verificación"
-        msg["From"] = self._from_email
-        msg["To"] = to.strip()
-        msg.set_content(
-            f"Tu código de verificación es: {code}\n\n"
-            f"Este código expira en 10 minutos.\n\n"
-            f"— Flayer Team"
-        )
-        self._send(msg)
+        html_body, text_body = render_otp_email_template(code=code)
+        self._safe_send(to, "Tu código de verificación", html_body, text_body)
 
     async def send_order_status_change(self, order: Order, new_status: str, to: str, user: User, customer_name: str | None = None) -> None:
         brand_color = user.primary_color or "#E66B2E"
@@ -158,18 +147,18 @@ class SmtpEmailService(EmailService):
         logo_url = self._get_logo_url(user)
 
         status_labels = {
-            "quoting": "Cotizando",
-            "printing": "En impresión",
-            "ready": "Listo",
-            "delivered": "Entregado",
-            "cancelled": "Cancelado",
+            OrderStatuses.QUOTING: "Cotizando",
+            OrderStatuses.PRINTING: "En impresión",
+            OrderStatuses.READY: "Listo",
+            OrderStatuses.DELIVERED: "Entregado",
+            OrderStatuses.CANCELLED: "Cancelado",
         }
         status_messages = {
-            "quoting": "Estamos preparando el presupuesto de tu pedido.",
-            "printing": "Tu pedido ya está en producción.",
-            "ready": "Tu pedido está listo para retirar o coordinar entrega.",
-            "delivered": "Marcamos tu pedido como entregado.",
-            "cancelled": "Tu pedido fue cancelado. Contactanos si necesitás revisarlo.",
+            OrderStatuses.QUOTING: "Estamos preparando el presupuesto de tu pedido.",
+            OrderStatuses.PRINTING: "Tu pedido ya está en producción.",
+            OrderStatuses.READY: "Tu pedido está listo para retirar o coordinar entrega.",
+            OrderStatuses.DELIVERED: "Marcamos tu pedido como entregado.",
+            OrderStatuses.CANCELLED: "Tu pedido fue cancelado. Contactanos si necesitás revisarlo.",
         }
 
         label = status_labels.get(new_status, new_status)
@@ -202,10 +191,10 @@ class SmtpEmailService(EmailService):
         currency = getattr(order, 'currency', 'ARS') or 'ARS'
 
         status_labels = {
-            "printing": "En impresión",
+            OrderStatuses.PRINTING: "En impresión",
         }
         status_messages = {
-            "printing": "Tu pedido ya está en producción.",
+            OrderStatuses.PRINTING: "Tu pedido ya está en producción.",
         }
 
         label = status_labels.get(new_status, new_status)

@@ -345,6 +345,167 @@ def _html_to_text(html: str) -> str:
     return text.strip()
 
 
+def render_otp_email_template(
+    *,
+    code: str,
+    brand_color: str = "#E66B2E",
+    business_name: str = "Flayer",
+    logo_url: Optional[str] = None,
+) -> tuple[str, str]:
+    """
+    Render a branded one-time verification code email following the Hallmark email design system.
+
+    Structure: masthead (logo + wordmark) → 4px brand rule → title → greeting & explanation
+    → centered OTP code card (tabular mono, 36px, letter-spacing) with 10-minute validity
+    → neutral security callout → footer strip. Single column, 600px max width.
+
+    Returns (html_body, text_body).
+    """
+    base_url = get_base_url()
+    logo_src = _absolute_asset_url(logo_url, base_url) or f"{base_url}/iso_black.svg"
+    ink = brand_ink_light(brand_color)
+
+    title = "Tu código de verificación"
+    preheader_text = f"Tu código de verificación de {business_name} es {code}"
+    preheader_html = (
+        f'<div style="display: none; max-height: 0; overflow: hidden; font-size: 1px; '
+        f'line-height: 1px; color: {PAPER};">{preheader_text}'
+        '&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>'
+    )
+
+    html = f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
+    <title>{title}</title>
+    <!--[if mso]>
+    <noscript>
+        <xml>
+            <o:OfficeDocumentSettings>
+                <o:PixelsPerInch>96</o:PixelsPerInch>
+            </o:OfficeDocumentSettings>
+        </xml>
+    </noscript>
+    <![endif]-->
+    <style>
+        /* Hallmark · genre: modern-minimal · tone: utilitarian · scope: email-template · enrichment: none */
+        a:hover {{ color: {INK} !important; }}
+        @media only screen and (max-width: 620px) {{
+            .shell {{ padding: 16px 8px !important; }}
+            .head-pad, .body-pad, .foot-pad {{ padding-left: 20px !important; padding-right: 20px !important; }}
+            .h1 {{ font-size: 21px !important; }}
+            .head-wordmark {{ white-space: normal !important; }}
+            .otp-digits {{ font-size: 30px !important; letter-spacing: 0.25em !important; padding-left: 0.25em !important; }}
+            .foot-cell {{ display: block !important; width: auto !important; text-align: left !important; white-space: normal !important; padding: 0 0 8px !important; }}
+        }}
+    </style>
+</head>
+<body style="margin: 0; padding: 0; font-family: {FONT_SANS}; background-color: {CANVAS}; color: {ink}; line-height: 1.6; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;">
+    {preheader_html}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0; padding: 0; width: 100%; background-color: {CANVAS};">
+        <tr>
+            <td class="shell" align="center" style="padding: 40px 16px;">
+                <!--[if mso]>
+                <table role="presentation" width="600" cellpadding="0" cellspacing="0" align="center"><tr><td>
+                <![endif]-->
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; margin: 0 auto; background-color: {PAPER}; border-radius: {RADIUS_CARD}; overflow: hidden; box-shadow: {SHADOW};">
+
+                    <!-- MASTHEAD: logo + wordmark, then the 4px brand rule -->
+                    <tr>
+                        <td class="head-pad" style="padding: 24px 40px 20px; background-color: {PAPER};">
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                                <tr>
+                                    <td style="vertical-align: middle;">
+                                        <img src="{logo_src}" alt="{business_name}" style="height: 36px; width: auto; display: block; max-width: 200px;" />
+                                    </td>
+                                    <td class="head-wordmark" align="right" valign="middle" style="font-family: {FONT_SANS}; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: {ink}; white-space: nowrap; padding-left: 16px;">{business_name}</td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="background-color: {brand_color}; font-size: 0; line-height: 0; height: 4px; mso-line-height-rule: exactly; padding: 0;">&nbsp;</td>
+                    </tr>
+
+                    <!-- BODY: title → message → OTP code box → security callout -->
+                    <tr>
+                        <td class="body-pad" style="padding: 36px 40px 40px; background-color: {PAPER};">
+
+                            <h1 class="h1" style="margin: 0 0 20px; font-family: {FONT_SANS}; font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; color: {ink}; overflow-wrap: anywhere; min-width: 0;">{title}</h1>
+
+                            <p style="margin: 0 0 12px; font-family: {FONT_SANS}; font-size: {BODY_SIZE}; line-height: 1.6; color: {ink};">Hola,</p>
+                            <p style="margin: 0 0 24px; font-family: {FONT_SANS}; font-size: {BODY_SIZE}; line-height: 1.6; color: {ink};">Ingresá el siguiente código de 6 dígitos para continuar:</p>
+
+                            <!-- OTP CODE CARD -->
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 24px; border: 1px solid {LINE}; border-radius: {RADIUS}; background-color: {SNOW}; text-align: center;">
+                                <tr>
+                                    <td align="center" style="padding: 28px 20px;">
+                                        <p style="margin: 0 0 10px; font-family: {FONT_SANS}; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: {MUTED};">Código de verificación</p>
+                                        <div class="otp-digits" style="font-family: {FONT_MONO}; font-size: 36px; font-weight: 700; letter-spacing: 0.35em; color: {ink}; padding-left: 0.35em; line-height: 1.2; font-variant-numeric: tabular-nums;">{code}</div>
+                                        <p style="margin: 14px 0 0; font-family: {FONT_SANS}; font-size: 13px; color: {MUTED};">Válido por <strong>10 minutos</strong></p>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            {render_callout_html("Si no solicitaste este código, podés ignorar este correo de forma segura. Por tu seguridad, nunca compartas este código con nadie.", ink)}
+
+                            <hr style="margin: 32px 0 24px; border: none; border-top: 1px solid {RULE};" />
+
+                            <p style="margin: 0; font-family: {FONT_SANS}; font-size: 14px; line-height: 1.5; color: {MUTED};">— Equipo {business_name}</p>
+
+                        </td>
+                    </tr>
+
+                    <!-- FOOTER: wordmark + security disclaimer -->
+                    <tr>
+                        <td class="foot-pad" style="padding: 20px 40px; background-color: {SNOW}; border-top: 1px solid {RULE};">
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                                <tr>
+                                    <td class="foot-cell" style="vertical-align: top;">
+                                        <p style="margin: 0 0 4px; font-family: {FONT_SANS}; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: {INK_2};">{business_name}</p>
+                                        <p style="margin: 0; font-family: {FONT_SANS}; font-size: 12px; line-height: 1.5; color: {MUTED};">Este es un mensaje automático de seguridad, por favor no responda a este correo.</p>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                </table>
+                <!--[if mso]>
+                </td></tr></table>
+                <![endif]-->
+            </td>
+        </tr>
+    </table>
+</body>
+</html>"""
+
+    # Plain-text version
+    text_parts = [
+        title,
+        "",
+        "Hola,",
+        "",
+        "Ingresá el siguiente código de 6 dígitos para continuar:",
+        "",
+        f"Tu código de verificación es: {code}",
+        "",
+        "Este código expira en 10 minutos.",
+        "",
+        "Si no solicitaste este código, podés ignorar este correo de forma segura. Por tu seguridad, nunca compartas este código con nadie.",
+        "",
+        f"— Equipo {business_name}",
+        "",
+        "---",
+        "Este es un mensaje automático de seguridad, por favor no responda a este correo.",
+    ]
+
+    return html, "\n".join(text_parts)
+
+
 def render_budget_breakdown_html(
     *,
     brand_color: str,

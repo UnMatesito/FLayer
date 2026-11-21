@@ -559,3 +559,68 @@ class TestLogout:
         set_cookie = resp.headers.get("set-cookie", "")
         assert "access_token=" in set_cookie
         assert "Max-Age=0" in set_cookie or "expires=" in set_cookie.lower()
+
+
+class TestOtpEmailTemplate:
+    def test_render_otp_email_template_html_and_text(self):
+        from backend.services.email_templates import render_otp_email_template
+
+        html, text = render_otp_email_template(code="849201")
+
+        # HTML assertions
+        assert "849201" in html
+        assert "Tu código de verificación" in html
+        assert "Código de verificación" in html
+        assert "10 minutos" in html
+        assert "Flayer" in html
+        assert "iso_black.svg" in html
+        assert "#E66B2E" in html
+        assert "nunca compartas este código" in html
+        assert "tabular-nums" in html
+
+        # Plain text assertions
+        assert "849201" in text
+        assert "Tu código de verificación es: 849201" in text
+        assert "Este código expira en 10 minutos." in text
+        assert "Equipo Flayer" in text
+
+    def test_send_otp_sends_multipart_email(self):
+        import asyncio
+        from unittest.mock import MagicMock
+        from backend.services.email_service import SmtpEmailService
+
+        service = SmtpEmailService()
+        sent_messages = []
+        service._send = MagicMock(side_effect=lambda msg: sent_messages.append(msg))
+
+        asyncio.run(service.send_otp("user@example.com", "654321"))
+
+        assert len(sent_messages) == 1
+        msg = sent_messages[0]
+        assert msg["To"] == "user@example.com"
+        assert msg["Subject"] == "Tu código de verificación"
+        assert msg.is_multipart()
+
+        payloads = msg.get_payload()
+        assert len(payloads) == 2
+        text_part = payloads[0].get_payload(decode=True).decode()
+        html_part = payloads[1].get_payload(decode=True).decode()
+
+        assert "654321" in text_part
+        assert "Tu código de verificación" in text_part
+        assert "654321" in html_part
+        assert "Tu código de verificación" in html_part
+        assert "Flayer" in html_part
+
+    def test_send_otp_skips_blank_recipient(self):
+        import asyncio
+        from unittest.mock import MagicMock
+        from backend.services.email_service import SmtpEmailService
+
+        service = SmtpEmailService()
+        service._send = MagicMock()
+
+        asyncio.run(service.send_otp("", "123456"))
+        asyncio.run(service.send_otp("   ", "123456"))
+
+        service._send.assert_not_called()
