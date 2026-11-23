@@ -1,3 +1,7 @@
+from decimal import Decimal
+
+import pytest
+
 from backend.models.order_status import OrderStatuses
 from tests.factories.budget_factory import BudgetFactory
 
@@ -258,10 +262,17 @@ def test_update_supply_quantity(client, auth_headers, test_supply):
     assert float(data["quantity"]) == 10.0
 
 
-def test_stock_deduction_on_printing(client, auth_headers, test_filament, test_user, db_session):
+@pytest.mark.parametrize(
+    "include_grams", [True, False], ids=["request-grams", "saved-grams"]
+)
+def test_stock_deduction_on_printing(
+    client, auth_headers, test_filament, test_user, db_session, include_grams
+):
     from tests.factories.customer_factory import CustomerFactory
     from tests.factories.order_factory import OrderFactory
 
+    estimated_grams = Decimal("200.25")
+    initial_weight = test_filament.weight_grams
     customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
     order = OrderFactory.create(
         session=db_session,
@@ -269,20 +280,18 @@ def test_stock_deduction_on_printing(client, auth_headers, test_filament, test_u
         customer_id=customer.id,
         status=OrderStatuses.QUOTING,
         filament_id=test_filament.id,
-        grams_estimated=200.00,
+        grams_estimated=estimated_grams,
     )
     BudgetFactory.create(session=db_session, user_id=test_user.id, order_id=order.id)
 
-    response = client.patch(
-        f"/api/orders/{order.id}/status",
-        json={
-            "status": OrderStatuses.PRINTING,
-            "filament_id": str(test_filament.id),
-            "grams": 200.00,
-        },
-        headers=auth_headers,
-    )
+    body = {"status": OrderStatuses.PRINTING, "filament_id": str(test_filament.id)}
+    if include_grams:
+        body["grams"] = float(estimated_grams)
+    response = client.patch(f"/api/orders/{order.id}/status", json=body, headers=auth_headers)
     assert response.status_code == 200
+    assert response.json()["status"] == OrderStatuses.PRINTING
+    db_session.refresh(test_filament)
+    assert test_filament.weight_grams == initial_weight - estimated_grams
 
     movement_response = client.get(
         f"/api/stock-movements?filament_id={test_filament.id}",
@@ -293,8 +302,8 @@ def test_stock_deduction_on_printing(client, auth_headers, test_filament, test_u
     consumption_movements = [
         m for m in data["items"] if m["movement_type"] == "consumption"
     ]
-    assert len(consumption_movements) >= 1
-    assert float(consumption_movements[0]["quantity_grams"]) == -200.00
+    assert len(consumption_movements) == 1
+    assert Decimal(str(consumption_movements[0]["quantity_grams"])) == -estimated_grams
 
 
 def test_stock_deduction_oversell_allowed(client, auth_headers, test_filament, test_user, db_session):

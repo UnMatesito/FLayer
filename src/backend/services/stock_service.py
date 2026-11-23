@@ -1,4 +1,5 @@
 import logging
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import select
@@ -49,13 +50,14 @@ class StockService:
         db: AsyncSession,
         order_id: UUID,
         filament_id: UUID,
-        grams: float,
+        grams: float | Decimal,
         user_id: UUID,
     ) -> None:
         filament = await _get_owned_item(db, Filament, filament_id, user_id, "Filament")
 
         available = float(filament.weight_grams)
-        new_weight = available - grams
+        consumed_grams = float(grams)
+        new_weight = available - consumed_grams
         filament.weight_grams = new_weight
         await db.flush()
 
@@ -64,7 +66,7 @@ class StockService:
                 user_id=user_id,
                 filament_id=filament_id,
                 movement_type="consumption",
-                quantity_grams=-grams,
+                quantity_grams=-consumed_grams,
                 order_id=order_id,
                 created_by_user_id=user_id,
             )
@@ -72,7 +74,7 @@ class StockService:
         await db.flush()
 
         if new_weight < 0:
-            _warn_oversell("filament", filament_id, order_id, grams, available)
+            _warn_oversell("filament", filament_id, order_id, consumed_grams, available)
 
     async def deduct_product(
         self,
