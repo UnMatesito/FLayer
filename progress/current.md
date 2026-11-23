@@ -1,8 +1,80 @@
 # Current
 
-**Feature:** none — `reports` completed and reviewer APPROVED this session.
+**Feature:** `order_payments` — DONE, independently reviewed and approved on 2026-11-23. Human approved the payment spec on 2026-11-22.
+
+Payment and closure spec (2026-11-22) → `specs/order_payments/{requirements,design,tasks}.md`.
+The operator records the cumulative amount received in order details. The
+percentage is derived from that amount and the latest budget final price for
+print orders or the order total for product orders. Closing is an explicit
+transition from `delivered` once the recorded amount covers the known total.
+The existing status history records the closure.
+
+Implementation and verification → `progress/impl_order_payments.md`.
+All 354 backend tests passed. Fresh and upgrade migrations passed on isolated
+databases, and both order flows passed in Firefox. The production frontend
+build passed. The frontend suite had 125 passes and the existing homepage
+hero assertion failure.
+
+Printing status fix: filament deduction now accepts the saved decimal weight.
+The regression verifies the transition, remaining stock, and consumption
+movement for both saved and submitted weights. All 107 related backend tests
+passed.
+
+Order-list payment entry revision (R23–R26): `Pedidos` and the dashboard's
+`En el taller` list now open the shared payment form from the selected row.
+All 40 affected frontend tests, TypeScript, and the production build passed.
+Firefox verified both lists at 320px with fixture API responses because
+Docker Desktop returned HTTP 500 during this revision.
+
+R27 hides the payment icon for `Nuevo` orders in both lists. All 42 affected
+frontend tests and TypeScript passed.
+
+R28 makes `Nuevo` payments read-only. Print orders can record advances in
+`Presupuestando` before a budget is saved, and product orders can record
+payments in `Listo`. All 88 related backend tests and 24 frontend tests passed.
+
+Order detail layout (2026-11-23): order information, payment, delivery, and
+history are grouped on the left, with the print budget on the right on wide
+screens. The layout stacks below 1280 px and uses one column for products.
+All 21 affected frontend tests and the production build passed. Firefox
+checked seven widths plus the mobile breakpoint boundary with fixture data.
+
+`export_final_budget` remains `spec_ready` and its `order_payments` dependency is now complete.
+R19 now uses the derived payment percentage at export time. The export design
+still asks whether the PDF should show separately agreed payment terms, such
+as a deposit schedule, alongside or instead of the paid and outstanding
+percentages.
+
+SDD status check (2026-11-22): Only `order_payments` is in progress. The export spec
+covers R1–R19, including separate product and print PDFs. Current R11 specifies
+`Presupuesto_{business}_{client}_v{version}.pdf`. The revision notes below and
+the design's open-questions section still contain earlier proposals. Review the
+spec for approval or changes. `multi_language` remains pending.
 
 ## Active
+
+- `export_final_budget` (2026-11-21): SDD spec prepared (R1–R10) →
+  `specs/export_final_budget/{requirements,design,tasks}.md`. Scope: server-rendered
+  PDF export of the latest/final budget via
+  `GET /api/orders/{order_id}/budget/export?format=pdf` + UI `Exportar PDF` button.
+  No schema changes; CSV out of scope. `feature_list.json` moved `pending` → `spec_ready`.
+  Human revision (2026-11-21): added R11 — exported filename contract
+  `presupuesto_<NombreyApellido>_v<version>.pdf` (customer `customers.name`
+  slugged: accents folded, unsafe chars → `_`, fallback `Cliente`; same name in
+  `Content-Disposition` and browser-saved file). Still `spec_ready`.
+  Human revision (2026-11-21): added R12 (client name/email/phone in PDF; phone
+  line omitted when blank) and R13 (required PDF sections + client-facing item
+  lines from `orders.line_items`, internal cost/margin excluded, currency
+  formatting). Design captures the supplied reportlab template (A4, built-in
+  `Helvetica`/`Helvetica-Bold` — no vendored font files, `PRESUPUESTO` band,
+  logo, info/client blocks, items table, totals); logo only when
+  `users.logo_path` is PNG/JPEG. Human revision (2026-11-21): added R14 — PDF
+  accent uses the tenant's `users.primary_color` (band fill, info labels, final
+  total) instead of fixed RED; falls back to Flayer orange `#E66B2E` when
+  null/invalid (same default as the email service); band text stays white,
+  DARK/zebra/grid/muted unchanged. Still `spec_ready`. Open
+  questions pending human answers (totals/footer, filename discrepancy, null
+  phone, extra_costs lines). Paused for human approval before implementation.
 
 - Performance seed (2026-11-17): `src/backend/scripts/seed_performance.py`
   creates a large realistic workshop for `test@flayer.com` (defaults: 3,000
@@ -50,6 +122,13 @@
    contrast detection, subtle text shadow, soft rounded corners, and adaptive truncation.
    Replaced circle color indicator with `FilamentIcon` SVG spool in the breakdown table
    and treemap tooltip. Verification: 115 frontend tests, tsc, next build all pass.
+6) Order detail UX polish (2026-11-21): removed Filamento row from the Pedido tab
+   (filament is managed in the Presupuesto tab, not the order info panel); replaced the
+   vertical card-stack "Historial de Estados" with a horizontal scrollable timeline — a
+   connecting line through dots with status chips and date/operator labels below; renamed
+   section to "Historial de Pedidos"; moved Acciones to a sticky translucent footer bar
+   at the bottom of the viewport for quick access. No backend changes. Verification:
+   115 frontend tests pass, tsc clean (1 pre-existing R20 hero failure unrelated).
 
 **email_notifications:** DONE — branded customer emails (order received, status change, budget notification on quoting→printing) using dashboard design system (logo, brand color, brand inks, monospace IDs, HTML+text multipart), safe no-op for missing emails, skip flag preserved, order status history recorded and displayed as card timeline in order detail. Implementation per `specs/email_notifications/tasks.md`. Verification: 264 backend tests, 97 frontend tests, tsc, build, ./init.sh pass. Marked `done` in `feature_list.json`.
 

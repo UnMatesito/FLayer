@@ -62,6 +62,18 @@ with `order_category='print'`, `type_of_delivery='Presencial acordado'`, and
 booleans derived from `work_type` (`impresion_3d` → printing, `diseno_3d` →
 modelling).
 
+## `orders` (payment tracking, `order_payments`)
+
+- `paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0` stores the cumulative amount
+  received. Its range is 0 through 9,999,999,999.99.
+- `payment_currency VARCHAR(3) NULL` stores the denomination. A positive
+  `paid_amount` or `closed` status requires a supported currency code.
+
+Migration `026` adds the columns and the `closed` status lookup entry. The
+order detail derives the percentage and balance from the latest print budget
+or the product order total. Closing a delivered order records the transition
+in `order_status_history` when its saved amount covers the total.
+
 ## Relationship Diagram (High Level)
 
 ```

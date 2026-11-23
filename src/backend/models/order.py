@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import CheckConstraint, ForeignKey, Numeric, String, Text, func, text
@@ -21,6 +22,15 @@ class Order(Base):
         ),
         CheckConstraint("delivery_embalaje >= 0", name="ck_orders_delivery_embalaje_non_negative"),
         CheckConstraint("delivery_precio_envio >= 0", name="ck_orders_delivery_envio_non_negative"),
+        CheckConstraint("paid_amount BETWEEN 0 AND 9999999999.99", name="ck_orders_paid_amount_range"),
+        CheckConstraint(
+            "payment_currency IN ('ARS', 'USD', 'EUR', 'BRL', 'GBP', 'MXN')",
+            name="ck_orders_payment_currency_valid",
+        ),
+        CheckConstraint(
+            "payment_currency IS NOT NULL OR (paid_amount = 0 AND status <> 'closed')",
+            name="ck_orders_payment_currency_required",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -59,6 +69,8 @@ class Order(Base):
     total: Mapped[float | None] = mapped_column(
         Numeric(12, 2), nullable=True
     )
+    paid_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, server_default="0")
+    payment_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 

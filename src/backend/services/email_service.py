@@ -151,6 +151,7 @@ class SmtpEmailService(EmailService):
             OrderStatuses.PRINTING: "En impresión",
             OrderStatuses.READY: "Listo",
             OrderStatuses.DELIVERED: "Entregado",
+            OrderStatuses.CLOSED: "Cerrado",
             OrderStatuses.CANCELLED: "Cancelado",
         }
         status_messages = {
@@ -158,6 +159,7 @@ class SmtpEmailService(EmailService):
             OrderStatuses.PRINTING: "Tu pedido ya está en producción.",
             OrderStatuses.READY: "Tu pedido está listo para retirar o coordinar entrega.",
             OrderStatuses.DELIVERED: "Marcamos tu pedido como entregado.",
+            OrderStatuses.CLOSED: "Tu pedido fue entregado y el pago está completo.",
             OrderStatuses.CANCELLED: "Tu pedido fue cancelado. Contactanos si necesitás revisarlo.",
         }
 

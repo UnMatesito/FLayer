@@ -8,7 +8,9 @@ from sqlalchemy import func, select
 
 from backend.models.budget_parameters import BudgetParameters
 from backend.models.order_status import OrderStatuses
+from backend.models.order_status_history import OrderStatusHistory
 from backend.services.budget_service import compute_budget_breakdown
+from backend.services.email_service import email_service
 from backend.services.reports_service import growth_pct, previous_window
 from tests.factories.budget_factory import BudgetFactory
 from tests.factories.customer_factory import CustomerFactory
@@ -94,6 +96,41 @@ def _overview(
     )
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def test_closure_preserves_report_delivery_and_financial_attribution(
+    client, db_session, auth_headers, test_user, monkeypatch,
+):
+    monkeypatch.setattr(email_service, "_send", lambda _message: None)
+    order = _order(
+        db_session, test_user, _customer(db_session, test_user),
+        created_at=_dt(2026, 10, 2),
+    )
+    _budget(db_session, test_user, order, final_price=100)
+    _history(db_session, test_user, order, OrderStatuses.PRINTING, _dt(2026, 10, 3))
+    _history(db_session, test_user, order, OrderStatuses.DELIVERED, _dt(2026, 10, 7))
+    url = f"/api/orders/{order.id}"
+    assert client.patch(
+        f"{url}/payment", json={"paid_amount": 100, "currency": "ARS"}, headers=auth_headers,
+    ).status_code == 200
+    october_before = _overview(client, auth_headers)
+    november_before = _overview(client, auth_headers, "2026-11-01", "2026-11-30")
+    assert october_before["by_status"] == [{"status": "delivered", "orders": 1, "revenue": 100}]
+    assert october_before["production"] == {"delivered_orders": 1, "average_cycle_days": 5}
+    assert october_before["financial"]["current"]["revenue"] == 100
+
+    assert client.patch(f"{url}/status", json={"status": "closed"}, headers=auth_headers).status_code == 200
+    closure = db_session.scalar(select(OrderStatusHistory).where(
+        OrderStatusHistory.order_id == order.id, OrderStatusHistory.to_status == "closed",
+    ))
+    closure.created_at = _dt(2026, 11, 15)
+    db_session.flush()
+    october_after = _overview(client, auth_headers)
+    november_after = _overview(client, auth_headers, "2026-11-01", "2026-11-30")
+    assert october_after["by_status"] == [{"status": "closed", "orders": 1, "revenue": 100}]
+    for before, after in ((october_before, october_after), (november_before, november_after)):
+        for metric in ("production", "financial", "kpis"):
+            assert before[metric] == after[metric]
 
 
 class TestReportsAuth:

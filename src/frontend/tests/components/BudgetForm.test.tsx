@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import BudgetForm from '@/components/BudgetForm';
 import { buildTheme } from '@/app/theme';
-import { BUDGET_MARGIN_OPTIONS, type BudgetCreate, type BudgetResponse } from '@/app/api';
+import { BUDGET_MARGIN_OPTIONS, type BudgetCreate, type BudgetResponse, type Currency } from '@/app/api';
 import * as api from '@/app/api';
 
 vi.mock('@/app/auth-context', () => ({
@@ -78,11 +78,11 @@ function budgetResponse(overrides: Partial<BudgetResponse> = {}): BudgetResponse
   };
 }
 
-function renderForm() {
+function renderForm(paymentCurrency?: Currency) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={buildTheme(null)}>
         <BudgetForm
@@ -90,10 +90,12 @@ function renderForm() {
           orderId="order-1"
           onClose={() => undefined}
           existingBudget={null}
+          paymentCurrency={paymentCurrency}
         />
       </ThemeProvider>
     </QueryClientProvider>,
   );
+  return { ...view, client };
 }
 
 function presetIsActive(button: HTMLElement): boolean {
@@ -112,6 +114,17 @@ describe('BudgetForm', () => {
     vi.mocked(api.previewBudget).mockResolvedValue(budgetResponse());
     vi.mocked(api.createBudget).mockResolvedValue(budgetResponse());
     vi.mocked(api.updateBudget).mockResolvedValue(budgetResponse());
+  });
+
+  it('uses the saved payment currency and refreshes the paid percentage after saving', async () => {
+    const user = userEvent.setup();
+    const { client } = renderForm('USD');
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const currency = screen.getByRole('combobox', { name: 'Moneda' });
+    expect(currency.getAttribute('aria-disabled')).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['order', 'order-1'] }));
+    expect(savedPayload().currency).toBe('USD');
   });
 
   it('R13 preset buttons write the numeric margin input and only the exact preset stays active', async () => {

@@ -14,6 +14,7 @@ class OrderStatuses(StrEnum):
     PRINTING = "printing"
     READY = "ready"
     DELIVERED = "delivered"
+    CLOSED = "closed"
     CANCELLED = "cancelled"
 
 

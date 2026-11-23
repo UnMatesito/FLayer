@@ -580,3 +580,32 @@ Organized the uncommitted changes into five commits:
 
 Verified: 322 backend tests pass; frontend 115/116 with the same pre-existing
 `tests/app/page.test.tsx` R20 hero failure noted in `progress/current.md`.
+
+## Session 36 — 2026-11-23
+
+**Feature:** `order_payments`
+**Transition:** `spec_ready` → `in_progress`, plus implementation revisions
+
+- Specified and implemented cumulative payment amount tracking, derived payment
+  summaries, currency consistency, delivery/payment-gated closure, closure
+  emails, history entries, and current status/reporting integration (R1–R22).
+- Added quick payment entry from the order table and dashboard recent orders.
+  Hid that list action for `Nuevo`, and made payment editable from
+  `Presupuestando` for print orders and `Listo` for product orders (R23–R28).
+- Fixed filament deduction when the saved decimal grams value is used during a
+  transition to printing.
+- Updated order details into a responsive two-column print layout. Order,
+  payment, delivery, and history appear alongside the budget on wide screens.
+- Verified the backend and database migrations, affected frontend/backend
+  tests, production build, and Firefox flows. One pre-existing homepage hero
+  assertion remains failing in the full frontend suite.
+
+**Review:** independently approved R1–R28 on 2026-11-23. The full backend
+suite passed (357 tests, 91% total coverage). Payment related frontend suites
+passed; the full run retained one unrelated existing homepage hero assertion
+failure.
+
+**Transition:** `in_progress` → `done` after independent review approval.
+
+**Output:** implementation approved. Commit in logical groups covering payment
+implementation and specifications, plus the separate stock deduction fix.

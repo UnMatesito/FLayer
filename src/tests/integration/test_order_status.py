@@ -199,7 +199,7 @@ class TestUpdateStatus:
         )
         assert resp.status_code == 409
 
-    def test_delivered_to_anything_invalid(
+    def test_delivered_to_quoting_invalid(
         self, client, db_session, auth_headers, test_user
     ):
         customer = CustomerFactory.create(session=db_session, user_id=test_user.id)
@@ -297,7 +297,7 @@ class TestListOrderStatuses:
         data = resp.json()
         names = {s["name"] for s in data}
         assert names == set(OrderStatuses)
-        assert names == {"new", "quoting", "printing", "ready", "delivered", "cancelled"}
+        assert names == {"new", "quoting", "printing", "ready", "delivered", "closed", "cancelled"}
 
     def test_order_statuses_enum_declarations(self):
         assert OrderStatuses.NEW == "new"
@@ -305,6 +305,7 @@ class TestListOrderStatuses:
         assert OrderStatuses.PRINTING == "printing"
         assert OrderStatuses.READY == "ready"
         assert OrderStatuses.DELIVERED == "delivered"
+        assert OrderStatuses.CLOSED == "closed"
         assert OrderStatuses.CANCELLED == "cancelled"
         assert Order_statuses is OrderStatuses
         assert OrderStatusEnum is OrderStatuses

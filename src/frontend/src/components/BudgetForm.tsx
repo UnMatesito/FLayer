@@ -31,6 +31,7 @@ interface Props {
   onClose: () => void;
   orderId: string;
   existingBudget?: BudgetResponse | null;
+  paymentCurrency?: Currency;
 }
 
 function itemKey(index: number) {
@@ -72,10 +73,13 @@ function MoneyAdornment({ currency }: { currency: Currency }) {
   return <InputAdornment position="start">{currencySymbol(currency)}</InputAdornment>;
 }
 
-export default function BudgetForm({ open, onClose, orderId, existingBudget }: Props) {
+export default function BudgetForm({ open, onClose, orderId, existingBudget, paymentCurrency }: Props) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const [currency, setCurrency] = useState<Currency>(existingBudget?.currency ?? user?.currency ?? 'ARS');
+  const [selectedCurrency, setCurrency] = useState<Currency>(
+    existingBudget?.currency ?? user?.currency ?? 'ARS',
+  );
+  const currency = paymentCurrency ?? selectedCurrency;
   const [printerId, setPrinterId] = useState(existingBudget?.printer_id ?? '');
   const [items, setItems] = useState<FilamentItem[]>(
     existingBudget?.filament_items?.map((i) => ({
@@ -197,6 +201,7 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['budget', orderId] });
+      queryClient.invalidateQueries({ queryKey: ['order', orderId] });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       onClose();
     },
@@ -300,10 +305,12 @@ export default function BudgetForm({ open, onClose, orderId, existingBudget }: P
         >
           <div className="flex flex-wrap items-end gap-2">
             <FormControl size="small" sx={{ width: 150 }}>
-              <InputLabel>Moneda</InputLabel>
+              <InputLabel id="budget-currency-label">Moneda</InputLabel>
               <Select<string>
                 value={currency}
                 label="Moneda"
+                labelId="budget-currency-label"
+                disabled={!!paymentCurrency}
                 onChange={(e) => setCurrency(e.target.value as Currency)}
               >
                 {CURRENCY_OPTIONS.map((c) => (

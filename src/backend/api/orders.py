@@ -233,6 +233,11 @@ async def create_internal_order(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Order:
+    if body.status == OrderStatuses.CLOSED:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Un pedido nuevo no puede empezar cerrado.",
+        )
     customer = await _get_or_create_customer(
         db, current_user.id, body.customer.name, body.customer.email, body.customer.phone
     )

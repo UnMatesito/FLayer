@@ -31,6 +31,7 @@ from backend.services.budget_service import (
     get_budget_parameters,
     resolve_machine_params,
 )
+from backend.services.order_payment_service import get_owned_order
 
 logger = logging.getLogger(__name__)
 
@@ -56,14 +57,10 @@ CALC_AFFECTING_FIELDS = frozenset({
 })
 
 
-async def _get_order_or_404(order_id: UUID, user_id: UUID, db: AsyncSession) -> Order:
-    result = await db.execute(
-        select(Order).where(
-            Order.id == order_id,
-            Order.user_id == user_id,
-        )
-    )
-    order = result.scalar_one_or_none()
+async def _get_order_or_404(
+    order_id: UUID, user_id: UUID, db: AsyncSession, *, lock: bool = False
+) -> Order:
+    order = await get_owned_order(db, order_id, user_id, lock=lock)
     if order is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -78,6 +75,14 @@ def _require_budget_allowed_status(order: Order) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Budget can only be managed when order is in 'quoting' status, "
                    f"current status is '{order.status}'",
+        )
+
+
+def _require_payment_currency(order: Order, currency: str) -> None:
+    if order.paid_amount > 0 and order.payment_currency != currency:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La moneda del presupuesto debe coincidir con la del pago registrado.",
         )
 
 
@@ -182,11 +187,12 @@ async def create_budget(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    order = await _get_order_or_404(order_id, current_user.id, db)
+    order = await _get_order_or_404(order_id, current_user.id, db, lock=True)
     _require_budget_allowed_status(order)
 
-    effective_currency = body.currency or current_user.currency
-    params = await get_budget_parameters(db, current_user.id, effective_currency)
+    effective_currency = body.currency or order.payment_currency or current_user.currency
+    _require_payment_currency(order, effective_currency)
+    params = await get_budget_parameters(db, current_user.id, effective_currency, commit_defaults=False)
 
     existing = await db.execute(
         select(Budget).where(Budget.order_id == order_id).order_by(Budget.version.desc()).limit(1)
@@ -281,10 +287,12 @@ async def update_budget(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    order = await _get_order_or_404(order_id, current_user.id, db)
+    order = await _get_order_or_404(order_id, current_user.id, db, lock=True)
     _require_budget_allowed_status(order)
 
     budget = await _get_budget_for_order_or_404(order_id, current_user.id, db)
+    effective_currency = body.currency or budget.currency
+    _require_payment_currency(order, effective_currency)
 
     if body.currency is not None:
         budget.currency = body.currency
@@ -299,8 +307,7 @@ async def update_budget(
             printer = None
 
     if recalc_needed:
-        effective_currency = body.currency if body.currency is not None else budget.currency
-        params = await get_budget_parameters(db, current_user.id, effective_currency)
+        params = await get_budget_parameters(db, current_user.id, effective_currency, commit_defaults=False)
 
         if printer_id_changed:
             machine_params = resolve_machine_params(printer, effective_currency)

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { buildTheme } from '@/app/theme';
-import type { OrderDetail } from '@/app/api';
+import type { OrderDetail, OrderStatusHistoryEntry } from '@/app/api';
 import { OrderStatuses } from '@/utils/order';
 import * as api from '@/app/api';
 
@@ -39,7 +39,9 @@ vi.mock('@/app/api', async (importOriginal) => {
     fetchOrderDetail: vi.fn(),
     fetchBudget: vi.fn(),
     fetchPrinters: vi.fn(),
+    fetchOrderStatusHistory: vi.fn(),
     updateOrderStatus: vi.fn(),
+    updateOrderPayment: vi.fn(),
   };
 });
 
@@ -66,6 +68,13 @@ function buildOrder(overrides: Partial<OrderDetail>): OrderDetail {
     fixed_product_id: null,
     line_items: null,
     total: null,
+    paid_amount: 0,
+    currency: 'ARS',
+    total_amount: null,
+    payment_percentage: null,
+    outstanding_amount: null,
+    overpaid_amount: null,
+    is_paid_in_full: false,
     has_budget: false,
     created_at: '2026-09-01T10:00:00Z',
     updated_at: '2026-09-01T10:00:00Z',
@@ -73,7 +82,7 @@ function buildOrder(overrides: Partial<OrderDetail>): OrderDetail {
   };
 }
 
-async function renderPage(orderOverrides: Partial<OrderDetail> = {}) {
+async function renderPage(orderOverrides: Partial<OrderDetail> = {}, history: OrderStatusHistoryEntry[] = []) {
   const api = vi.mocked(await import('@/app/api'));
   const order = buildOrder(orderOverrides);
   vi.mocked(api.fetchOrderDetail).mockResolvedValue(order);
@@ -101,6 +110,7 @@ async function renderPage(orderOverrides: Partial<OrderDetail> = {}) {
     },
   ]);
   vi.mocked(api.updateOrderStatus).mockResolvedValue({ id: order.id, status: order.status });
+  vi.mocked(api.fetchOrderStatusHistory).mockResolvedValue(history);
 
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -153,5 +163,173 @@ describe('OrderDetailPage R18/R19 delivery-cost button visibility', () => {
       undefined,
       'printer-1',
     ]);
+  });
+});
+
+describe('Order detail layout', () => {
+  it('keeps payment, delivery and history together and places the budget in its own region', async () => {
+    await renderPage({ status: OrderStatuses.QUOTING, has_budget: true, type_of_delivery: 'Delivery' }, [{
+      id: 'history-1', order_id: 'ord-test-1', from_status: 'new', to_status: 'quoting',
+      changed_by_user_id: 'u1', changed_by_name: 'Operador', created_at: '2026-11-22T10:00:00Z',
+    }]);
+
+    const details = await screen.findByRole('region', { name: 'Detalles del pedido' });
+    expect(within(details).getByRole('textbox', { name: 'Importe pagado' })).toBeTruthy();
+    expect(within(details).getByRole('heading', { name: 'Costo de Entrega' })).toBeTruthy();
+    expect(await within(details).findByRole('heading', { name: 'Historial de Pedidos' })).toBeTruthy();
+    const budget = screen.getByRole('region', { name: 'Presupuesto' });
+    expect(details.parentElement).toBe(budget.parentElement);
+    expect(details.nextElementSibling).toBe(budget);
+    expect(within(budget).getByRole('button', { name: 'Editar presupuesto' })).toBeTruthy();
+    expect(within(budget).getByText('Presupuesto cargado')).toBeTruthy();
+  });
+
+  it('uses a single content column for a product order', async () => {
+    await renderPage({ order_category: 'product', work_type: 'product' });
+    const details = await screen.findByRole('region', { name: 'Detalles del pedido' });
+    expect(details.nextElementSibling).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Presupuesto' })).toBeNull();
+  });
+});
+
+describe('Order payments', () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it.each(['print', 'product'] as const)('shows a read-only payment on a new %s order', async (category) => {
+    await renderPage({
+      order_category: category, work_type: category === 'product' ? 'product' : 'impresion_3d',
+      status: OrderStatuses.NEW, paid_amount: 10,
+    });
+    expect(await screen.findByText('10 ARS')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Importe pagado' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Guardar pago' })).toBeNull();
+    expect(api.updateOrderPayment).not.toHaveBeenCalled();
+  });
+
+  it('records an advance on a quoting order before a budget exists', async () => {
+    const user = userEvent.setup();
+    const quoting = { status: OrderStatuses.QUOTING, has_budget: false };
+    await renderPage(quoting);
+    const amount = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Importe pagado' });
+    expect(screen.getByText('Total final no disponible')).toBeTruthy();
+    const confirmed = buildOrder({ ...quoting, paid_amount: 40.25 });
+    vi.mocked(api.updateOrderPayment).mockResolvedValue(confirmed);
+    vi.mocked(api.fetchOrderDetail).mockResolvedValue(confirmed);
+    await user.clear(amount);
+    await user.type(amount, '40,25');
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Guardar pago' });
+    await user.click(save);
+    await waitFor(() => expect(amount.value).toBe('40.25'));
+    expect(api.updateOrderPayment).toHaveBeenCalledExactlyOnceWith('ord-test-1', { paid_amount: 40.25, currency: 'ARS' });
+    expect(screen.getByText('Total final no disponible')).toBeTruthy();
+    expect(save.disabled).toBe(true);
+  });
+
+  it.each(['print', 'product'] as const)('saves and closes a delivered %s order', async (category) => {
+    const user = userEvent.setup();
+    const base = {
+      order_category: category,
+      work_type: category === 'product' ? 'product' : 'impresion_3d',
+      status: OrderStatuses.DELIVERED,
+      paid_amount: 40,
+      total_amount: 100,
+      payment_percentage: 40,
+      outstanding_amount: 60,
+      overpaid_amount: 0,
+    };
+    await renderPage(base);
+    const amount = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Importe pagado' });
+    const close = screen.getByRole<HTMLButtonElement>('button', { name: 'Cerrar pedido' });
+    const payment = {
+      id: 'ord-test-1', paid_amount: 110, currency: 'ARS' as const, total_amount: 100,
+      payment_percentage: 100, outstanding_amount: 0, overpaid_amount: 10, is_paid_in_full: true,
+    };
+    expect(amount.value).toBe('40');
+    expect(close.disabled).toBe(true);
+    await user.clear(amount);
+    await user.type(amount, '110,00');
+    expect(close.disabled).toBe(true);
+    let finishPayment!: (value: typeof payment) => void;
+    vi.mocked(api.updateOrderPayment).mockImplementationOnce(() => new Promise((resolve) => {
+      finishPayment = resolve;
+    }));
+    vi.mocked(api.fetchOrderDetail).mockResolvedValue(buildOrder({ ...base, ...payment }));
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Guardar pago' });
+    await user.click(save);
+    await waitFor(() => expect(save.disabled).toBe(true));
+    expect(close.disabled).toBe(true);
+    expect(api.updateOrderPayment).toHaveBeenCalledWith('ord-test-1', { paid_amount: 110, currency: 'ARS' });
+    finishPayment(payment);
+    await waitFor(() => expect(close.disabled).toBe(false));
+    expect(screen.getByText('Saldo a favor')).toBeTruthy();
+
+    vi.mocked(api.fetchOrderDetail).mockResolvedValue(buildOrder({ ...base, ...payment, status: OrderStatuses.CLOSED }));
+    vi.mocked(api.fetchOrderStatusHistory).mockResolvedValue([{
+      id: 'history-1', order_id: 'ord-test-1', from_status: 'delivered', to_status: 'closed',
+      changed_by_user_id: 'u1', changed_by_name: 'Operador', created_at: '2026-11-22T10:00:00Z',
+    }]);
+    await user.click(close);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Cerrar pedido' })).toBeNull());
+    expect(await screen.findByText('Historial de Pedidos')).toBeTruthy();
+    expect(screen.getAllByText('Cerrado').length).toBeGreaterThan(1);
+    expect(screen.queryByRole('textbox', { name: 'Importe pagado' })).toBeNull();
+    expect(api.updateOrderStatus).toHaveBeenCalledWith('ord-test-1', 'closed', undefined, undefined, undefined);
+  });
+
+  it('keeps invalid drafts and never submits excess decimal places', async () => {
+    const user = userEvent.setup();
+    await renderPage({ status: OrderStatuses.QUOTING });
+    expect(await screen.findByText('Total final no disponible')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Cerrar pedido' })).toBeNull();
+    const amount = screen.getByRole<HTMLInputElement>('textbox', { name: 'Importe pagado' });
+    await user.clear(amount);
+    await user.type(amount, '99.999999999999999999');
+    await user.click(screen.getByRole('button', { name: 'Guardar pago' }));
+    expect(await screen.findByText(/hasta dos decimales/)).toBeTruthy();
+    expect(amount.value).toBe('99.999999999999999999');
+    expect(api.updateOrderPayment).not.toHaveBeenCalled();
+  });
+
+  it('blocks closure while a delivered order has no final total', async () => {
+    await renderPage({ status: OrderStatuses.DELIVERED, paid_amount: 100 });
+    const close = await screen.findByRole<HTMLButtonElement>('button', { name: 'Cerrar pedido' });
+    expect(close.disabled).toBe(true);
+    expect(screen.getByText('El pedido necesita un total final para poder cerrarse.')).toBeTruthy();
+  });
+
+  it('requires a fresh edit after the currency changes', async () => {
+    const user = userEvent.setup();
+    await renderPage({ status: OrderStatuses.QUOTING });
+    const amount = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Importe pagado' });
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Guardar pago' });
+    await user.clear(amount);
+    await user.type(amount, '55');
+    vi.mocked(api.updateOrderPayment).mockRejectedValueOnce(new api.ApiResponseError('Moneda actualizada', 409));
+    vi.mocked(api.fetchOrderDetail).mockResolvedValue(buildOrder({ status: OrderStatuses.QUOTING, currency: 'USD' }));
+    await user.click(save);
+    expect(await screen.findByText('Moneda actualizada')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('USD')).toBeTruthy());
+    expect(save.disabled).toBe(true);
+    expect(amount.value).toBe('55');
+    await user.type(amount, '1');
+    expect(save.disabled).toBe(false);
+  });
+
+  it('refreshes closure eligibility and keeps the conflict visible', async () => {
+    const user = userEvent.setup();
+    await renderPage({
+      status: OrderStatuses.DELIVERED, paid_amount: 100, total_amount: 100,
+      payment_percentage: 100, outstanding_amount: 0, overpaid_amount: 0, is_paid_in_full: true,
+    });
+    const close = await screen.findByRole<HTMLButtonElement>('button', { name: 'Cerrar pedido' });
+    expect(close.disabled).toBe(false);
+    vi.mocked(api.updateOrderStatus).mockRejectedValueOnce(new api.ApiResponseError('El pago cambió', 409));
+    vi.mocked(api.fetchOrderDetail).mockResolvedValue(buildOrder({
+      status: OrderStatuses.DELIVERED, paid_amount: 40, total_amount: 100,
+      payment_percentage: 40, outstanding_amount: 60, overpaid_amount: 0, is_paid_in_full: false,
+    }));
+    await user.click(close);
+    expect(await screen.findByText('El pago cambió')).toBeTruthy();
+    expect(close.disabled).toBe(true);
   });
 });

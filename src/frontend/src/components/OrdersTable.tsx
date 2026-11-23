@@ -25,8 +25,9 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchAllOrders, updateOrderStatus, type Order } from '@/app/api';
-import { getStatusTransitions, statusColor, statusLabel, OrderStatuses } from '@/utils/order';
+import { getStatusTransitions, statusColor, statusChipSx, statusLabel, OrderStatuses } from '@/utils/order';
 import Pagination, { usePagination } from '@/components/Pagination';
+import OrderRowPaymentAction from '@/components/OrderRowPaymentAction';
 import { useDashboardFeedback } from '@/app/dashboard/feedback';
 import { normalizeApiError } from '@/app/error-normalizer';
 
@@ -89,6 +90,7 @@ function StatusCell({ order, transitions }: StatusCellProps) {
         label={statusLabel(order.status)}
         color={statusColor(order.status) as any}
         size="small"
+        sx={statusChipSx(order.status)}
       />
     );
   }
@@ -152,6 +154,7 @@ function StatusCell({ order, transitions }: StatusCellProps) {
         label={statusLabel(order.status)}
         color={statusColor(order.status) as any}
         size="small"
+        sx={statusChipSx(order.status)}
       />
     </div>
   );
@@ -205,8 +208,8 @@ export default function OrdersTable() {
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
           <TextField size="small" label="Buscar pedido" value={search} onChange={(e) => { setSearch(e.target.value); pagination.setPage(0); }} sx={{ minWidth: { xs: '100%', sm: 220 } }} />
           <FormControl size="small" sx={{ minWidth: 150 }}>
-            <InputLabel>Estado</InputLabel>
-            <Select value={statusFilter} label="Estado" onChange={(e) => { setStatusFilter(e.target.value); pagination.setPage(0); }}>
+            <InputLabel id="order-status-filter-label">Estado</InputLabel>
+            <Select labelId="order-status-filter-label" value={statusFilter} label="Estado" onChange={(e) => { setStatusFilter(e.target.value); pagination.setPage(0); }}>
               <MenuItem value="">Todos</MenuItem>
               {statuses.map((status) => <MenuItem key={status} value={status}>{statusLabel(status)}</MenuItem>)}
             </Select>
@@ -257,6 +260,7 @@ export default function OrdersTable() {
                   <TableCell sx={headCellSx}>Tipo</TableCell>
                   <TableCell sx={headCellSx}>Estado</TableCell>
                   <TableCell sx={headCellSx}>Presupuesto</TableCell>
+                  <TableCell sx={headCellSx} align="center">Pago</TableCell>
                   <TableCell sx={headCellSx}>Fecha</TableCell>
                 </TableRow>
               </TableHead>
@@ -292,6 +296,9 @@ export default function OrdersTable() {
                     </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <BudgetCell orderId={order.id} orderStatus={order.status} workType={order.work_type} hasBudget={order.has_budget ?? false} />
+                    </TableCell>
+                    <TableCell align="center">
+                      <OrderRowPaymentAction orderId={order.id} status={order.status} />
                     </TableCell>
                     <TableCell className="text-[0.8rem] text-slate">
                       {new Date(order.created_at).toLocaleDateString()}

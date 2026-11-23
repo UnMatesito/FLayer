@@ -176,6 +176,14 @@ describe('reports page', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows Cerrado in the current-status chart', async () => {
+    vi.mocked(api.fetchReportsOverview).mockResolvedValue(overview({
+      by_status: [{ status: OrderStatuses.CLOSED, orders: 2, revenue: 1000 }],
+    }));
+    await renderPage();
+    expect(await screen.findByText('Cerrado')).toBeTruthy();
+  });
+
   it('R11 renders the nav item and the full report from one overview request', async () => {
     vi.mocked(api.fetchLowStock).mockResolvedValue({
       filaments: [],

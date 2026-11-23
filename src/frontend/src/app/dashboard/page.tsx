@@ -7,7 +7,8 @@ import ProtectedRoute from '../protected-route';
 import { useAuth } from '../auth-context';
 import { fetchDashboardSummary, type DashboardKpis, type DashboardSummary } from '../api';
 import LayerBarChart from '@/components/LayerBarChart';
-import { statusColor, statusLabel, workTypeLabel } from '@/utils/order';
+import OrderRowPaymentAction from '@/components/OrderRowPaymentAction';
+import { statusColor, statusChipSx, statusLabel, workTypeLabel } from '@/utils/order';
 import { DashboardUnavailableState } from './unavailable-state';
 
 function formatMoney(value: number): string {
@@ -163,15 +164,17 @@ function DashboardBody({ summary, name }: { summary: DashboardSummary; name: str
                     #{order.short_id} · {workTypeLabel(order.work_type)}
                   </p>
                 </div>
-                <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <p className="font-mono text-[0.72rem] text-slate">
+                <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+                  <p className="hidden font-mono text-[0.72rem] text-slate min-[380px]:block">
                     {new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' }).format(new Date(order.created_at))}
                   </p>
                   <Chip
                     label={statusLabel(order.status)}
-                    color={statusColor(order.status) as 'info' | 'warning' | 'success' | 'error' | 'default'}
+                    color={statusColor(order.status) as any}
+                    sx={statusChipSx(order.status)}
                     size="small"
                   />
+                  <OrderRowPaymentAction orderId={order.id} status={order.status} />
                 </div>
               </div>
             ))

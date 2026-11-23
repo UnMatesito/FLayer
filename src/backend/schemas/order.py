@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, field_validator, model_validator
 
+from backend.schemas.order_payment import OrderPaymentSummary
+
 DELIVERY_TYPES = ("Presencial acordado", "Delivery")
 
 
@@ -116,7 +118,7 @@ class OrderResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class OrderDetailResponse(OrderResponse):
+class OrderDetailResponse(OrderResponse, OrderPaymentSummary):
     customer_name: str
     customer_email: str
 

@@ -22,7 +22,8 @@ VALID_TRANSITIONS: dict[OrderStatuses, set[OrderStatuses]] = {
     OrderStatuses.QUOTING: {OrderStatuses.PRINTING, OrderStatuses.CANCELLED},
     OrderStatuses.PRINTING: {OrderStatuses.READY, OrderStatuses.CANCELLED},
     OrderStatuses.READY: {OrderStatuses.DELIVERED, OrderStatuses.CANCELLED},
-    OrderStatuses.DELIVERED: set(),
+    OrderStatuses.DELIVERED: {OrderStatuses.CLOSED},
+    OrderStatuses.CLOSED: set(),
     OrderStatuses.CANCELLED: set(),
 }
 

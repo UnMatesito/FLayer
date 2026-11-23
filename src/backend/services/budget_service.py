@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.budget import Budget
@@ -69,32 +70,33 @@ async def get_budget_parameters(
     db: AsyncSession,
     user_id: UUID,
     currency: str,
+    *,
+    commit_defaults: bool = True,
 ) -> dict[str, Decimal]:
     """Return the configurable budget parameters for (user, currency), seeding on first access.
 
     Always ends with a DB row: when no row exists, one is inserted with the
     seed values (is_default = TRUE) before returning.
     """
-    result = await db.execute(
-        select(BudgetParameters).where(
-            BudgetParameters.user_id == user_id,
-            BudgetParameters.currency == currency,
-        )
+    statement = select(BudgetParameters).where(
+        BudgetParameters.user_id == user_id,
+        BudgetParameters.currency == currency,
     )
-    row = result.scalar_one_or_none()
+    row = (await db.execute(statement)).scalar_one_or_none()
 
     if row is None:
         defaults = _get_currency_defaults(currency)
-        row = BudgetParameters(
+        seed = insert(BudgetParameters).values(
             user_id=user_id,
             currency=currency,
             electricity_price_kwh=defaults.electricity_price_kwh,
             error_margin_percent=defaults.error_margin_percent,
             is_default=True,
         )
-        db.add(row)
-        await db.commit()
-        await db.refresh(row)
+        await db.execute(seed.on_conflict_do_nothing(index_elements=["user_id", "currency"]))
+        if commit_defaults:
+            await db.commit()
+        row = (await db.execute(statement)).scalar_one()
 
     return {
         "electricity_price_kwh": Decimal(str(row.electricity_price_kwh)),

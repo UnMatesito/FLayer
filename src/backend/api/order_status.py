@@ -1,7 +1,9 @@
+import json
 import logging
+from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +16,8 @@ from backend.models.order import Order
 from backend.models.order_status import OrderStatus, OrderStatuses
 from backend.models.order_status_history import OrderStatusHistory
 from backend.models.user import User
-from backend.schemas.order import OrderDetailResponse
+from backend.schemas.order import OrderDetailResponse, OrderResponse
+from backend.schemas.order_payment import OrderPaymentResponse, OrderPaymentUpdate
 from backend.schemas.order_status import (
     OrderStatusHistoryEntry,
     OrderStatusResponse,
@@ -24,6 +27,11 @@ from backend.schemas.order_status import (
 )
 from backend.services.budget_service import compute_budget_breakdown
 from backend.services.email_service import email_service
+from backend.services.order_payment_service import (
+    get_order_payment_summary,
+    get_owned_order,
+    summarize_payment,
+)
 from backend.services.printer_queue_service import printer_queue_service
 from backend.services.stock_service import stock_service
 
@@ -32,16 +40,25 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+async def _read_payment_update(request: Request) -> OrderPaymentUpdate:
+    # Decode numbers from the body before a binary float can round away precision.
+    try:
+        payload = json.loads(await request.body(), parse_float=Decimal, parse_int=Decimal)
+        return OrderPaymentUpdate.model_validate(payload)
+    except (ValueError, InvalidOperation) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Ingresá un importe válido con hasta dos decimales y una moneda admitida.",
+        ) from exc
+
+
 @router.get("/api/orders/{order_id}", response_model=OrderDetailResponse)
 async def get_order_detail(
     order_id: UUID,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> Order:
-    result = await db.execute(
-        select(Order).where(Order.id == order_id, Order.user_id == current_user.id)
-    )
-    order = result.scalar_one_or_none()
+) -> OrderDetailResponse:
+    order = await get_owned_order(db, order_id, current_user.id)
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
 
@@ -51,8 +68,64 @@ async def get_order_detail(
     customer = result.scalar_one_or_none()
 
     order.customer_name = customer.name if customer else ""
-    order.customer_email = customer.email if customer else ""
-    return order
+    payment = await get_order_payment_summary(db, order, current_user.currency)
+    return OrderDetailResponse(
+        **OrderResponse.model_validate(order).model_dump(),
+        customer_email=customer.email if customer else "",
+        **payment.to_response().model_dump(),
+    )
+
+
+@router.patch(
+    "/api/orders/{order_id}/payment",
+    response_model=OrderPaymentResponse,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["paid_amount", "currency"],
+                        "properties": {
+                            "paid_amount": {"type": "number"},
+                            "currency": {"type": "string"},
+                        },
+                    },
+                },
+            },
+        },
+    },
+)
+async def update_order_payment(
+    order_id: UUID,
+    current_user: User = Depends(get_current_user),
+    body: OrderPaymentUpdate = Depends(_read_payment_update),
+    db: AsyncSession = Depends(get_db),
+) -> OrderPaymentResponse:
+    order = await get_owned_order(db, order_id, current_user.id, lock=True)
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    if order.status == OrderStatuses.NEW:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Avanzá el estado del pedido para registrar un pago.",
+        )
+    if order.status in (OrderStatuses.CLOSED, OrderStatuses.CANCELLED):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="El pago ya no se puede editar.")
+
+    payment = await get_order_payment_summary(db, order, current_user.currency)
+    if body.currency != payment.currency:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="La moneda del pedido cambió.")
+
+    order.paid_amount = body.paid_amount
+    order.payment_currency = body.currency if body.paid_amount > 0 else None
+    if order.payment_currency is None:
+        payment = await get_order_payment_summary(db, order, current_user.currency)
+    else:
+        payment = summarize_payment(body.paid_amount, payment.currency, payment.total_amount)
+    await db.commit()
+    return OrderPaymentResponse(id=order_id, **payment.to_response().model_dump())
 
 
 @router.patch("/api/orders/{order_id}/status", response_model=StatusUpdateResponse)
@@ -62,10 +135,7 @@ async def update_order_status(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Order:
-    result = await db.execute(
-        select(Order).where(Order.id == order_id, Order.user_id == current_user.id)
-    )
-    order = result.scalar_one_or_none()
+    order = await get_owned_order(db, order_id, current_user.id, lock=True)
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
 
@@ -79,6 +149,15 @@ async def update_order_status(
             detail=f"Cannot transition from '{current_status}' to '{new_status}'. "
                    f"Valid targets: {', '.join(sorted(allowed)) if allowed else 'none (terminal state)'}",
         )
+
+    if new_status == OrderStatuses.CLOSED:
+        payment = await get_order_payment_summary(db, order, current_user.currency)
+        if not payment.is_paid_in_full:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Para cerrar el pedido, el importe pagado debe cubrir el total final.",
+            )
+        order.payment_currency = payment.currency
 
     # Check budget gate for quoting -> printing
     budget = None

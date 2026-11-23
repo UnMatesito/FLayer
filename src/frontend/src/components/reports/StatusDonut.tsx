@@ -8,7 +8,7 @@ import {
   type Currency,
   type ReportsStatusBreakdown,
 } from '@/app/api';
-import { statusColor, statusLabel } from '@/utils/order';
+import { statusColor, statusLabel, DELIVERED_COLOR, OrderStatuses } from '@/utils/order';
 import { buildNivoTheme } from './nivoTheme';
 
 interface StatusDonutProps {
@@ -30,6 +30,7 @@ export default function StatusDonut({ data, currency }: StatusDonutProps) {
   const palette = theme.vars?.palette ?? theme.palette;
 
   const colorFor = (status: string) => {
+    if (status === OrderStatuses.DELIVERED) return DELIVERED_COLOR;
     const color = statusColor(status);
     if (color === 'default') return palette.slate;
     return palette[color].main;

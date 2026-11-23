@@ -2,9 +2,15 @@ import { normalizeApiError } from './error-normalizer';
 
 const API_BASE = '/api';
 
-async function errorFromResponse(res: Response, fallback: string): Promise<Error> {
+export class ApiResponseError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+async function errorFromResponse(res: Response, fallback: string): Promise<ApiResponseError> {
   const detail = await res.json().catch(() => ({ status: res.status, statusText: res.statusText }));
-  return new Error(normalizeApiError(detail, fallback));
+  return new ApiResponseError(normalizeApiError(detail, fallback), res.status);
 }
 
 export interface FilamentSettings {
@@ -739,7 +745,17 @@ export async function fetchAllOrders(): Promise<Order[]> {
   return res.json();
 }
 
-export interface OrderDetail extends Order {
+export interface OrderPaymentSummary {
+  paid_amount: number;
+  currency: Currency;
+  total_amount: number | null;
+  payment_percentage: number | null;
+  outstanding_amount: number | null;
+  overpaid_amount: number | null;
+  is_paid_in_full: boolean;
+}
+
+export interface OrderDetail extends Order, OrderPaymentSummary {
   customer_name: string;
   customer_email: string;
 }
@@ -761,6 +777,20 @@ export async function fetchOrderDetail(orderId: string): Promise<OrderDetail> {
   if (!res.ok) {
     throw await errorFromResponse(res, 'No se pudo cargar el pedido');
   }
+  return res.json();
+}
+
+export async function updateOrderPayment(
+  orderId: string,
+  payload: Pick<OrderPaymentSummary, 'paid_amount' | 'currency'>,
+): Promise<OrderPaymentSummary & { id: string }> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/payment`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    credentials: 'include',
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudo guardar el pago');
   return res.json();
 }
 
@@ -795,7 +825,7 @@ export interface DeliveryCostPayload {
 export async function updateDeliveryCost(
   orderId: string,
   payload: DeliveryCostPayload,
-): Promise<OrderDetail> {
+): Promise<Order> {
   const res = await fetch(`${API_BASE}/orders/${orderId}/delivery-cost`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },

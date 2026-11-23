@@ -1,8 +1,8 @@
 # Project State
 
-**Current feature:** `reports` — DONE (reviewer APPROVED 2026-11-15)
-**Status:** Feature `reports` is fully implemented, verified, and approved.
-**Next:** Choose next feature (`multi_language` or `export_final_budget`).
+**Current feature:** `order_payments` — DONE, reviewer approved 2026-11-23.
+**Status:** 16 features done, 1 cancelled, 1 spec ready, 1 pending.
+**Next:** `export_final_budget` is ready for human spec review and depends on the completed payment tracking feature.
 
 ## Architecture
 
@@ -18,6 +18,9 @@ FastAPI + Next.js 16 + PostgreSQL (Docker) + MUI v7. SDD workflow (spec → code
 
 ## Relevant files
 
+- `progress/impl_order_payments.md`
+- `specs/order_payments/{requirements,design,tasks}.md`
+- `specs/export_final_budget/{requirements,design,tasks}.md`
 - `specs/reports/{requirements,design,tasks}.md`
 - `specs/email_notifications/{requirements,design,tasks}.md`
 - `progress/review_printer_queue.md`
@@ -30,8 +33,8 @@ FastAPI + Next.js 16 + PostgreSQL (Docker) + MUI v7. SDD workflow (spec → code
 
 ## Blockers
 
-None.
+PDF export requires human approval of its spec before implementation.
 
 ## Next
 
-Human picks next pending feature from `feature_list.json` (`multi_language` or `export_final_budget`).
+Review the `export_final_budget` spec and resolve its payment-terms question before implementation.

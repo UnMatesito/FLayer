@@ -13,13 +13,16 @@ import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import ProtectedRoute from '@/app/protected-route';
 import {
-  fetchOrderDetail, updateOrderStatus, fetchBudget, fetchPrinters, fetchOrderStatusHistory,
+  ApiResponseError, fetchOrderDetail, updateOrderStatus,
+  fetchBudget, fetchPrinters, fetchOrderStatusHistory,
   type OrderDetail, type BudgetResponse, type Printer, type OrderStatusHistoryEntry,
 } from '@/app/api';
+import { normalizeApiError } from '@/app/error-normalizer';
 import BudgetForm from '@/components/BudgetForm';
 import BudgetBreakdown from '@/components/BudgetBreakdown';
 import DeliveryCostDialog from '@/components/DeliveryCostDialog';
-import { statusColor, statusLabel, workTypeLabel, getStatusActions, OrderStatuses } from '@/utils/order';
+import OrderPaymentForm, { useOrderPayment } from '@/components/OrderPaymentForm';
+import { statusColor, statusChipSx, statusLabel, workTypeLabel, getStatusActions, OrderStatuses } from '@/utils/order';
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -62,10 +65,10 @@ export default function OrderDetailPage() {
     mutationFn: ({ newStatus, printerId }: { newStatus: string; printerId?: string }) => (
       updateOrderStatus(id, newStatus, undefined, undefined, printerId)
     ),
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['order', id] });
+    onSuccess: async (_data, variables) => {
+      const refreshedOrder = queryClient.invalidateQueries({ queryKey: ['order', id] });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
-      queryClient.invalidateQueries({ queryKey: ['order-history', id] });
+      const refreshedHistory = queryClient.invalidateQueries({ queryKey: ['order-history', id] });
       queryClient.invalidateQueries({ queryKey: ['printer-queue'] });
       queryClient.invalidateQueries({ queryKey: ['printer-queue', 'eligible-orders'] });
       setPrinterDialogOpen(false);
@@ -73,8 +76,21 @@ export default function OrderDetailPage() {
       if (variables.newStatus === OrderStatuses.QUOTING) {
         setBudgetFormOpen(true);
       }
+      if (variables.newStatus === OrderStatuses.CLOSED) {
+        queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+        queryClient.invalidateQueries({ queryKey: ['reports-overview'] });
+        await Promise.all([refreshedOrder, refreshedHistory]);
+      }
+    },
+    onError: async (error, variables) => {
+      if (variables.newStatus === OrderStatuses.CLOSED
+          && error instanceof ApiResponseError && error.status === 409) {
+        await queryClient.invalidateQueries({ queryKey: ['order', id] });
+      }
     },
   });
+
+  const payment = useOrderPayment(order, { disabled: statusMutation.isPending });
 
   const isProduct = order?.work_type === 'product';
 
@@ -88,7 +104,7 @@ export default function OrderDetailPage() {
     );
   }
 
-  if (error || !order) {
+  if (!order) {
     return (
       <ProtectedRoute>
         <div className="mx-auto w-full max-w-4xl px-3 py-4">
@@ -102,6 +118,13 @@ export default function OrderDetailPage() {
   const actions = getStatusActions(order.work_type)[order.status] || [];
   const isMutationPending = statusMutation.isPending;
   const printingBlockedByMissingBudget = !isProduct && order.status === OrderStatuses.QUOTING && (budgetLoading || !budget);
+  const closureError = statusMutation.isError && statusMutation.variables?.newStatus === OrderStatuses.CLOSED;
+  let closureMessage: string | undefined;
+  if (isMutationPending) closureMessage = 'Actualizando el estado del pedido…';
+  else if (payment.isSaving) closureMessage = 'Guardando el importe pagado…';
+  else if (order.total_amount === null) closureMessage = 'El pedido necesita un total final para poder cerrarse.';
+  else if (payment.isDirty) closureMessage = 'Guardá el importe pagado antes de cerrar el pedido.';
+  else if (!order.is_paid_in_full) closureMessage = 'El importe pagado debe cubrir el total final.';
 
   const handleStatusAction = (targetStatus: string) => {
     if (targetStatus === OrderStatuses.PRINTING) {
@@ -116,244 +139,289 @@ export default function OrderDetailPage() {
     statusMutation.mutate({ newStatus: OrderStatuses.PRINTING, printerId: selectedPrinterId });
   };
 
+  const hasActions = actions.length > 0;
+
   return (
     <ProtectedRoute>
-      <div className="mx-auto w-full max-w-4xl px-3 py-4">
+      {/* Page content — bottom padding leaves room for the sticky footer */}
+      <div className={`mx-auto w-full py-4 sm:px-3 ${isProduct ? 'max-w-4xl' : 'max-w-[1440px]'} ${hasActions ? 'pb-24' : ''}`}>
         <Button startIcon={<ArrowBackIcon />} onClick={() => router.push('/dashboard')} sx={{ mb: 2 }}>
           Volver al dashboard
         </Button>
 
-        <div className="mb-3 card rounded-md border border-line bg-snow p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[1.5rem] font-semibold">Pedido</h2>
-            <Chip label={statusLabel(order.status)} color={statusColor(order.status) as any} size="medium" />
-          </div>
+        <div className={`grid grid-cols-1 items-start gap-3 ${isProduct ? '' : 'xl:grid-cols-2'}`}>
+          <section aria-label="Detalles del pedido" className="flex min-w-0 flex-col gap-3">
+            {/* ── Pedido tab ─────────────────────────────────────────────────── */}
+            <div className="card rounded-md border border-line bg-snow p-2 sm:p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
+                <h2 className="text-[1.5rem] font-semibold">Pedido</h2>
+                <Chip label={statusLabel(order.status)} color={statusColor(order.status) as any} size="medium" />
+              </div>
 
-          <Table size="small">
-            <TableBody>
-              <TableRow>
-                <TableCell className="w-[180px] font-semibold">ID</TableCell>
-                <TableCell className="font-mono">{order.id}</TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className="font-semibold">Cliente</TableCell>
-                <TableCell>{order.customer_name}</TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className="font-semibold">Email</TableCell>
-                <TableCell>{order.customer_email}</TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className="font-semibold">Tipo de Trabajo</TableCell>
-                <TableCell>{workTypeLabel(order.work_type)}</TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className="font-semibold">Categoría</TableCell>
-                <TableCell>{order.order_category === 'print' ? 'Impresión' : 'Producto'}</TableCell>
-              </TableRow>
-              {order.order_category === 'print' && (
-                <TableRow>
-                  <TableCell className="font-semibold">Servicios</TableCell>
-                  <TableCell>
-                    {order.needs_3d_printing ? '3d printing, ' : ''}
-                    {order.needs_3d_modelling ? '3d modelling, ' : ''}
-                  </TableCell>
-                </TableRow>
-              )}
-              {order.dimensions && (
-                <TableRow>
-                  <TableCell className="font-semibold">Dimensiones</TableCell>
-                  <TableCell className="font-mono">{order.dimensions}</TableCell>
-                </TableRow>
-              )}
-              <TableRow>
-                <TableCell className="font-semibold">Entrega</TableCell>
-                <TableCell>{order.type_of_delivery}</TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className="font-semibold">Descripción</TableCell>
-                <TableCell className="whitespace-pre-wrap">{order.description}</TableCell>
-              </TableRow>
-              {!isProduct && (
-                <TableRow>
-                  <TableCell className="font-semibold">Filamento</TableCell>
-                  <TableCell>
-                    {order.filament_id ? (
-                      <Chip label={`Filamento asignado (${order.grams_estimated ?? '?'}g estimados)`} size="small" color="info" variant="outlined" />
-                    ) : (
-                      <p className="text-sm text-slate">No asignado</p>
-                    )}
-                  </TableCell>
-                </TableRow>
-              )}
-              <TableRow>
-                <TableCell className="font-semibold">Fecha de Creación</TableCell>
-                <TableCell>{new Date(order.created_at).toLocaleDateString()}</TableCell>
-              </TableRow>
-              {order.files && order.files.length > 0 && (
-                <TableRow>
-                  <TableCell className="font-semibold">Archivos</TableCell>
-                  <TableCell>
-                    {order.files.map((f, i) => (
-                      <p key={i} className="text-sm text-slate">{f.filename}: {f.url}</p>
-                    ))}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
+              <Table size="small" className="table-fixed [overflow-wrap:anywhere] [&_td]:px-1 sm:[&_td]:px-2">
+                <TableBody>
+                  <TableRow>
+                    <TableCell className="w-[38%] font-semibold sm:w-[180px]">ID</TableCell>
+                    <TableCell className="font-mono">{order.id}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-semibold">Cliente</TableCell>
+                    <TableCell>{order.customer_name}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-semibold">Email</TableCell>
+                    <TableCell>{order.customer_email}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-semibold">Tipo de Trabajo</TableCell>
+                    <TableCell>{workTypeLabel(order.work_type)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-semibold">Categoría</TableCell>
+                    <TableCell>{order.order_category === 'print' ? 'Impresión' : 'Producto'}</TableCell>
+                  </TableRow>
+                  {order.order_category === 'print' && (
+                    <TableRow>
+                      <TableCell className="font-semibold">Servicios</TableCell>
+                      <TableCell>
+                        {order.needs_3d_printing ? '3d printing, ' : ''}
+                        {order.needs_3d_modelling ? '3d modelling, ' : ''}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {order.dimensions && (
+                    <TableRow>
+                      <TableCell className="font-semibold">Dimensiones</TableCell>
+                      <TableCell className="font-mono">{order.dimensions}</TableCell>
+                    </TableRow>
+                  )}
+                  <TableRow>
+                    <TableCell className="font-semibold">Entrega</TableCell>
+                    <TableCell>{order.type_of_delivery}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-semibold">Descripción</TableCell>
+                    <TableCell className="whitespace-pre-wrap">{order.description}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-semibold">Fecha de Creación</TableCell>
+                    <TableCell>{new Date(order.created_at).toLocaleDateString()}</TableCell>
+                  </TableRow>
+                  {order.files && order.files.length > 0 && (
+                    <TableRow>
+                      <TableCell className="font-semibold">Archivos</TableCell>
+                      <TableCell>
+                        {order.files.map((f, i) => (
+                          <p key={i} className="text-sm text-slate">{f.filename}: {f.url}</p>
+                        ))}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+              <section className="mt-3 border-t border-line pt-3">
+                <OrderPaymentForm order={order} payment={payment} inputId="order-payment-amount" />
+                {closureError && (
+                  <Alert severity="error" className="mt-2">
+                    {normalizeApiError(statusMutation.error, 'No se pudo cerrar el pedido')}
+                  </Alert>
+                )}
+              </section>
+            </div>
 
-        {history.length > 0 && (
-          <div className="mt-3 card rounded-md border border-line bg-snow p-4">
-            <h3 className="mb-3 text-[1.25rem] font-semibold">Historial de Estados</h3>
-            <div className="space-y-3">
-              {history.map((entry, index) => {
-                const isCurrent = index === history.length - 1;
-                return (
-                  <div
-                    key={entry.id}
-                    className={`card rounded-md border border-line bg-snow p-4 transition-colors ${
-                      isCurrent ? 'ring-2 ring-primary/50' : ''
-                    }`}
+            {/* ── Costo de Entrega ────────────────────────────────────────────── */}
+            {order.type_of_delivery === 'Delivery' && (
+              <div className="card rounded-md border border-line bg-snow p-2 sm:p-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+                  <h3 className="text-[1.25rem] font-semibold">Costo de Entrega</h3>
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<LocalShippingIcon />}
+                    onClick={() => setDeliveryCostOpen(true)}
                   >
-                    <div className="flex items-start gap-3">
-                      <div className="flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-full bg-primary/10">
-                        <Chip
-                          label={statusLabel(entry.to_status)}
-                          color={statusColor(entry.to_status) as any}
-                          size="small"
-                          variant="outlined"
-                        />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-sm font-medium text-ink">{statusLabel(entry.to_status)}</p>
-                          <p className="text-xs text-slate whitespace-nowrap">
-                            {new Date(entry.created_at).toLocaleString()}
-                          </p>
-                        </div>
-                        <p className="mt-1 text-sm text-slate">Por: {entry.changed_by_name}</p>
-                        {entry.from_status !== entry.to_status && (
-                          <p className="mt-1 text-xs text-slate">
-                            Cambiado de <span className="font-medium">{statusLabel(entry.from_status)}</span> a <span className="font-medium">{statusLabel(entry.to_status)}</span>
-                          </p>
-                        )}
-                      </div>
+                    Agregar costo de Entrega
+                  </Button>
+                </div>
+                {order.delivery_embalaje != null || order.delivery_precio_envio != null ? (
+                  <div className="text-sm text-slate">
+                    <p>Embalaje: ${order.delivery_embalaje ?? '—'}</p>
+                    <p>Precio de envío: ${order.delivery_precio_envio ?? '—'}</p>
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate">Todavía no se cargó el costo de entrega.</p>
+                )}
+              </div>
+            )}
+
+            {/* ── Historial de Pedidos — horizontal timeline ──────────────────── */}
+            {history.length > 0 && (
+              <div className="card min-w-0 overflow-hidden rounded-md border border-line bg-snow p-2 sm:p-4">
+                <h3 className="mb-4 text-[1.25rem] font-semibold">Historial de Pedidos</h3>
+
+                {historyLoading ? (
+                  <div className="flex justify-center p-4"><CircularProgress size={24} /></div>
+                ) : (
+                  /* Scrollable horizontal track */
+                  <div className="overflow-x-auto pb-2">
+                    <div
+                      className="relative flex items-start gap-0"
+                      style={{ minWidth: `${history.length * 160}px` }}
+                    >
+                      {/* Horizontal connector line running through the dots */}
+                      <div
+                        className="absolute top-[18px] left-0 right-0 h-[2px] bg-line"
+                        aria-hidden="true"
+                      />
+
+                      {history.map((entry, index) => {
+                        const isCurrent = index === history.length - 1;
+                        const chipColor = statusColor(entry.to_status) as any;
+                        return (
+                          <div
+                            key={entry.id}
+                            className="relative flex flex-col items-center"
+                            style={{ flex: '1 0 160px', minWidth: '160px' }}
+                          >
+                            {/* Dot on the line */}
+                            <div
+                              className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full border-2 border-line bg-snow transition-transform ${
+                                isCurrent ? 'scale-110 border-primary/60 shadow-sm' : ''
+                              }`}
+                            >
+                              <span
+                                className={`h-3 w-3 rounded-full ${
+                                  isCurrent ? 'bg-primary' : 'bg-slate/40'
+                                }`}
+                              />
+                            </div>
+
+                            {/* Label below dot */}
+                            <div className="mt-2 w-full px-1 text-center">
+                              <Chip
+                                label={statusLabel(entry.to_status)}
+                                color={chipColor}
+                                size="small"
+                                variant={isCurrent ? 'filled' : 'outlined'}
+                                sx={{ maxWidth: '100%', fontSize: '0.68rem' }}
+                              />
+                              <p className="mt-1 text-[0.68rem] text-slate leading-tight">
+                                {new Date(entry.created_at).toLocaleDateString('es-AR', {
+                                  day: '2-digit',
+                                  month: '2-digit',
+                                  year: '2-digit',
+                                })}
+                              </p>
+                              <p className="text-[0.68rem] text-slate leading-tight">
+                                {new Date(entry.created_at).toLocaleTimeString('es-AR', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </p>
+                              <p className="mt-0.5 text-[0.65rem] text-slate/70 truncate max-w-[140px] mx-auto">
+                                {entry.changed_by_name}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {actions.length > 0 && (
-          <div className="card rounded-md border border-line bg-snow p-4">
-            <h3 className="mb-2 text-[1.25rem] font-semibold">Acciones</h3>
-            <div className="flex gap-2">
-              {actions.map((action) => {
-                const disabled = isMutationPending
-                  || (action.targetStatus === OrderStatuses.PRINTING && printingBlockedByMissingBudget);
-                return (
-                  <Button
-                    key={action.targetStatus}
-                    variant="contained"
-                    color={action.color}
-                    onClick={() => handleStatusAction(action.targetStatus)}
-                    disabled={disabled}
-                  >
-                    {action.label}
-                  </Button>
-                );
-              })}
-            </div>
-            {printingBlockedByMissingBudget && (
-              <Alert severity="info" sx={{ mt: 2 }}>
-                Generá un presupuesto antes de iniciar la impresión.
-              </Alert>
-            )}
-            {statusMutation.isError && (
-              <Alert severity="error" sx={{ mt: 2 }}>
-                {statusMutation.error instanceof Error ? statusMutation.error.message : 'Error al actualizar el estado'}
-              </Alert>
-            )}
-          </div>
-        )}
-
-        {!isProduct && (
-          <div className="mt-3 card rounded-md border border-line bg-snow p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-[1.25rem] font-semibold">Presupuesto</h3>
-              {budget && order.status === OrderStatuses.QUOTING && (
-                <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<EditIcon />}
-                  onClick={() => setBudgetFormOpen(true)}
-                >
-                  Editar presupuesto
-                </Button>
-              )}
-            </div>
-
-            {budgetLoading ? (
-              <div className="flex justify-center p-4">
-                <CircularProgress size={24} />
+                )}
               </div>
-            ) : budget ? (
-              <BudgetBreakdown budget={budget} orderId={id} />
-            ) : order.status === OrderStatuses.QUOTING ? (
-              <div className="flex flex-col items-start gap-1.5 py-1">
-                <p className="text-sm text-slate">
+            )}
+          </section>
+
+          {/* ── Presupuesto ─────────────────────────────────────────────────── */}
+          {!isProduct && (
+            <section aria-labelledby="order-budget-heading" className="card min-w-0 rounded-md border border-line bg-snow p-2 sm:p-4">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+                <h3 id="order-budget-heading" className="text-[1.25rem] font-semibold">Presupuesto</h3>
+                {budget && order.status === OrderStatuses.QUOTING && (
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<EditIcon />}
+                    onClick={() => setBudgetFormOpen(true)}
+                  >
+                    Editar presupuesto
+                  </Button>
+                )}
+              </div>
+
+              {budgetLoading ? (
+                <div className="flex justify-center p-4">
+                  <CircularProgress size={24} />
+                </div>
+              ) : budget ? (
+                <div className="overflow-x-auto [overflow-wrap:anywhere] [&_th]:whitespace-nowrap [&_th:first-child]:min-w-[96px] [&_th]:px-1 [&_td]:px-1 [&_td:not(:first-child)]:whitespace-nowrap">
+                  <BudgetBreakdown budget={budget} orderId={id} />
+                </div>
+              ) : order.status === OrderStatuses.QUOTING ? (
+                <div className="flex flex-col items-start gap-1.5 py-1">
+                  <p className="text-sm text-slate">
+                    No hay presupuesto para este pedido.
+                  </p>
+                  <Button
+                    variant="contained"
+                    startIcon={<AddIcon />}
+                    onClick={() => setBudgetFormOpen(true)}
+                  >
+                    Generar presupuesto
+                  </Button>
+                </div>
+              ) : (
+                <p className="py-1 text-sm text-slate">
                   No hay presupuesto para este pedido.
                 </p>
-                <Button
-                  variant="contained"
-                  startIcon={<AddIcon />}
-                  onClick={() => setBudgetFormOpen(true)}
-                >
-                  Generar presupuesto
-                </Button>
-              </div>
-            ) : (
-              <p className="py-1 text-sm text-slate">
-                No hay presupuesto para este pedido.
-              </p>
-            )}
-          </div>
-        )}
-
-        {order.type_of_delivery === 'Delivery' && (
-          <div className="mt-3 card rounded-md border border-line bg-snow p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-[1.25rem] font-semibold">Costo de Entrega</h3>
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<LocalShippingIcon />}
-                onClick={() => setDeliveryCostOpen(true)}
-              >
-                Agregar costo de Entrega
-              </Button>
-            </div>
-            {order.delivery_embalaje != null || order.delivery_precio_envio != null ? (
-              <div className="text-sm text-slate">
-                <p>Embalaje: ${order.delivery_embalaje ?? '—'}</p>
-                <p>Precio de envío: ${order.delivery_precio_envio ?? '—'}</p>
-              </div>
-            ) : (
-              <p className="text-sm text-slate">Todavía no se cargó el costo de entrega.</p>
-            )}
-          </div>
-        )}
+              )}
+            </section>
+          )}
+        </div>
       </div>
+
+      {/* ── Acciones — sticky footer ─────────────────────────────────────── */}
+      {/* md:left-[248px] offsets past the permanent sidebar (DRAWER_WIDTH = 248) */}
+      {hasActions && (
+        <div className="fixed bottom-0 left-0 right-0 md:left-[248px] z-30 border-t border-line bg-snow/90 backdrop-blur-sm px-4 py-3 flex flex-wrap items-center gap-3">
+          <span className="text-sm font-medium text-slate mr-1">Acciones:</span>
+          {actions.map((action) => {
+            const disabled = isMutationPending || payment.isSaving
+              || (action.targetStatus === OrderStatuses.PRINTING && printingBlockedByMissingBudget)
+              || (action.targetStatus === OrderStatuses.CLOSED && !!closureMessage);
+            return (
+              <Button
+                key={action.targetStatus}
+                variant="contained"
+                color={action.color}
+                size="small"
+                onClick={() => handleStatusAction(action.targetStatus)}
+                disabled={disabled}
+              >
+                {action.label}
+              </Button>
+            );
+          })}
+          {printingBlockedByMissingBudget && (
+            <span className="text-xs text-slate ml-1">Generá un presupuesto antes de iniciar la impresión.</span>
+          )}
+          {order.status === OrderStatuses.DELIVERED && closureMessage && (
+            <span className="text-xs text-slate">{closureMessage}</span>
+          )}
+          {statusMutation.isError && !closureError && (
+            <span className="text-xs text-red-600 ml-1">
+              {statusMutation.error instanceof Error ? statusMutation.error.message : 'Error al actualizar el estado'}
+            </span>
+          )}
+        </div>
+      )}
 
       <BudgetForm
         open={budgetFormOpen}
         onClose={() => setBudgetFormOpen(false)}
         orderId={id}
         existingBudget={budget ?? null}
+        paymentCurrency={order.paid_amount > 0 ? order.currency : undefined}
       />
 
       <DeliveryCostDialog
