@@ -1,6 +1,6 @@
 # Implementation — order_payments
 
-Implemented R1–R28 and ready for independent review. The order detail records
+Implemented R1–R30 and independently reviewed. The order detail records
 the cumulative amount received, renders the calculated paid percentage, and
 uses the exact balance to decide whether a delivered order can close.
 
@@ -19,6 +19,9 @@ uses the exact balance to decide whether a delivered order can close.
 - The frontend API, order detail, budget form, order status helpers, and orders
   table wire the payment form, closure action, and closed status filter.
 - Backend and frontend integration tests cover the approved requirements.
+- `src/frontend/src/components/OrderPaymentForm.tsx` renders a shared circular
+  meter for confirmed percentages in detail and the row dialog. The two
+  affected frontend test files cover the meter and unavailable-total state.
 
 ## Traceability
 
@@ -56,6 +59,8 @@ unless another file is specified. Order detail frontend tests refer to
 | R26 | The row editor test for preserving the draft after validation or a failed save, then refreshing a stale currency in `dashboard-enhancement.test.tsx` |
 | R27 | The tests in `dashboard-enhancement.test.tsx` assert the action is absent for new print and product orders on both order lists and visible for a quoting order |
 | R28 | `test_new_order_payment_rejected_until_first_editable_status` covers the same print and product orders before and after transition. The order detail test records an advance while quoting without a budget and shows that the final total is unavailable |
+| R29 | Order detail meter cases at 0%, 37.25%, and 100%, plus saved-payment meter updates in detail and both row-list surfaces |
+| R30 | Order detail and row dialog tests assert accessible unavailable-total text and no meter |
 
 ## Verification
 
@@ -98,10 +103,36 @@ unless another file is specified. Order detail frontend tests refer to
   save after moving the same order to `quoting` for print or `ready` for product.
 - [x] 24 affected frontend tests, TypeScript and Ruff passed.
 
-## Reviewer verdict
+### Circular payment indicator
+
+- [x] Test RED: the two affected frontend suites failed on eight assertions
+  requiring the accessible meter before the component change.
+- [x] Test GREEN: 30 tests passed across the order detail and dashboard suites.
+- [x] Production frontend build and TypeScript passed.
+- [x] Narrow layout checked in the shared form: the 64px ring fits the
+  wrapping payment summary, and the row dialog uses the same component.
+- [ ] Live browser viewport check was unavailable in this environment.
+
+## Prior reviewer verdict (R1–R28)
 
 APPROVED — R1–R28 have test traceability, all task items are complete, the
 backend suite passed (357 tests; 91% total coverage), and the payment related
 frontend suites passed. The full frontend run had 136 passes and one unrelated
 existing homepage hero assertion failure (`tests/app/page.test.tsx`, R20). No
 recommended changes (2026-11-23).
+
+## Reviewer verdict (R29–R30)
+
+APPROVED — no recommended changes, no review doc created (2026-11-23).
+Independent verification: 33 payment backend tests passed with 100% coverage
+of `order_payment_service.py`; both affected frontend suites passed (30 tests).
+The broader frontend run passed 140 tests and retained the documented unrelated
+homepage hero assertion failure.
+
+## Reviewer verdict (payment flex layout)
+
+APPROVED — no recommended changes, no review doc created (2026-11-23).
+The shared payment form keeps the input or read-only amount on the left and
+the percentage summary on the right, with wrapping for narrow widths. Both
+affected frontend suites passed independently (30 tests). The broader suite
+retained the documented unrelated homepage hero assertion failure.

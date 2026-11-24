@@ -609,3 +609,21 @@ failure.
 
 **Output:** implementation approved. Commit in logical groups covering payment
 implementation and specifications, plus the separate stock deduction fix.
+
+## 2026-11-23 — order_payments circular indicator revision
+
+**Transition:** `in_progress` → `done` after independent review approval.
+
+**Summary:** Added the accessible circular paid-percentage display to the shared
+payment form in order detail and row dialogs (R29–R30). The final-total-unavailable
+message remains text. All 30 affected frontend tests and 33 payment backend tests
+passed; the broader frontend run retained the documented unrelated homepage
+hero assertion failure. The production frontend build passed.
+
+## 2026-11-23 — order_payments circular indicator commit
+
+**Transition:** Reviewed `order_payments` revision committed after approval.
+
+**Summary:** Committed the R29–R30 spec, shared payment indicator, affected
+frontend tests, and implementation record as one logical group. The earlier
+independent review approved the revision.

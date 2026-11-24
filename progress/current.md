@@ -1,6 +1,14 @@
 # Current
 
-**Feature:** `order_payments` — DONE, independently reviewed and approved on 2026-11-23. Human approved the payment spec on 2026-11-22.
+**Feature:** `order_payments` — DONE. R29–R30 independently reviewed and approved 2026-11-23.
+
+Circular payment indicator revision (2026-11-23, approved) →
+`specs/order_payments/{requirements,design,tasks}.md`. The shared payment
+summary shows the confirmed percentage in a circle in order detail and the
+row payment dialog. When no final total is available, it shows the existing
+text. The revision passed 30 affected frontend tests and 33 payment backend tests;
+the independent reviewer approved it. The prior implementation was independently reviewed and approved on
+2026-11-23 after human approval of the original spec on 2026-11-22.
 
 Payment and closure spec (2026-11-22) → `specs/order_payments/{requirements,design,tasks}.md`.
 The operator records the cumulative amount received in order details. The
@@ -39,7 +47,7 @@ screens. The layout stacks below 1280 px and uses one column for products.
 All 21 affected frontend tests and the production build passed. Firefox
 checked seven widths plus the mobile breakpoint boundary with fixture data.
 
-`export_final_budget` remains `spec_ready` and its `order_payments` dependency is now complete.
+`export_final_budget` remains `spec_ready`; its `order_payments` dependency is complete.
 R19 now uses the derived payment percentage at export time. The export design
 still asks whether the PDF should show separately agreed payment terms, such
 as a deposit schedule, alongside or instead of the paid and outstanding

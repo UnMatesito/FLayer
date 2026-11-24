@@ -195,6 +195,22 @@ flowchart TD
   controls only. Order lists keep their existing payloads and fetch detail
   only for the selected row, reusing the existing payment backend.
 
+### Circular payment indicator (2026-11-23)
+
+Render the circle in the `Porcentaje pagado` section of the shared
+`OrderPaymentForm` so order detail and the row payment dialog use the same
+display. Fill it clockwise based on the confirmed `payment_percentage` from
+the summary, including zero, partial and full values. Place the localized
+percentage with the ring so its meaning is clear independently of color. Give
+the non-interactive indicator an accessible meter name, minimum `0`, maximum
+`100` and the numeric value. Keep decorative artwork out of the accessibility
+tree. Size it to fit the payment summary at narrow widths.
+
+Use the latest server-confirmed summary when a save or refresh changes the
+value. When the percentage is `null`, render `Total final no disponible` as
+text in the same location. Amount, currency, balances, and edit permissions
+continue to come from the shared summary.
+
 ## Reporting
 
 `reports_service.py` groups current statuses using the status enum, so `closed`

@@ -1,8 +1,8 @@
 # Project State
 
-**Current feature:** `order_payments` — DONE, reviewer approved 2026-11-23.
+**Current feature:** `order_payments` — DONE; R29–R30 independently reviewed and approved 2026-11-23.
 **Status:** 16 features done, 1 cancelled, 1 spec ready, 1 pending.
-**Next:** `export_final_budget` is ready for human spec review and depends on the completed payment tracking feature.
+**Next:** `export_final_budget` is ready for human spec review.
 
 ## Architecture
 
@@ -33,8 +33,8 @@ FastAPI + Next.js 16 + PostgreSQL (Docker) + MUI v7. SDD workflow (spec → code
 
 ## Blockers
 
-PDF export requires human approval of its spec before implementation.
+PDF export requires human spec approval.
 
 ## Next
 
-Review the `export_final_budget` spec and resolve its payment-terms question before implementation.
+Review `export_final_budget` and resolve its payment-terms question.

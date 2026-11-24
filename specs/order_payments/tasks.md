@@ -76,3 +76,11 @@
   saves after entering `quoting` before the first budget, and a product order
   can record payment from `ready`. Verify the existing read-only states and
   record test traceability (R2, R5, R12, R28).
+
+## Revision — Circular payment indicator (2026-11-23)
+
+- [x] **1–2 h** Add the ring and accessible value in `OrderPaymentForm`.
+  Verify zero, fractional and full percentages, the update after saving a
+  payment, and the accessible unavailable-total message in order detail and
+  the row payment dialog. Check narrow layout and record the frontend test
+  traceability in `progress/impl_order_payments.md` (R29, R30).

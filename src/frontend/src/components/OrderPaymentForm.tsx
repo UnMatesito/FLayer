@@ -99,14 +99,15 @@ export default function OrderPaymentForm({
   inputId?: string;
 }) {
   const fallbackInputId = useId();
+  const percentageLabelId = useId();
   return (
-    <>
+    <div className="flex flex-wrap items-start gap-4">
       {payment.readOnly ? (
-        <p className="text-sm">
+        <p className="min-w-[180px] flex-1 text-sm">
           Importe pagado <strong>{amountFormat.format(order.paid_amount)} {order.currency}</strong>
         </p>
       ) : (
-        <form onSubmit={payment.save} className="flex flex-col items-start gap-2 sm:flex-row">
+        <form onSubmit={payment.save} className="flex min-w-[180px] flex-1 flex-col items-start gap-2 sm:flex-row sm:flex-wrap">
           <TextField
             id={inputId ?? fallbackInputId}
             label="Importe pagado"
@@ -131,14 +132,32 @@ export default function OrderPaymentForm({
           </Button>
         </form>
       )}
-      <dl className="mt-2 flex flex-wrap gap-3 text-sm">
+      <dl className="ml-auto flex flex-wrap gap-3 text-sm">
         <div>
-          <dt className="text-slate">Porcentaje pagado</dt>
-          <dd className="font-semibold">
-            {order.payment_percentage === null
-              ? 'Total final no disponible'
-              : `${amountFormat.format(order.payment_percentage)}%`}
-          </dd>
+          <dt id={percentageLabelId} className="text-slate">Porcentaje pagado</dt>
+          {order.payment_percentage === null ? (
+            <dd className="font-semibold">Total final no disponible</dd>
+          ) : (
+            <dd
+              role="meter"
+              aria-labelledby={percentageLabelId}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={order.payment_percentage}
+              aria-valuetext={`${amountFormat.format(order.payment_percentage)}%`}
+              className="relative mt-1 flex h-[64px] w-[64px] items-center justify-center font-semibold"
+            >
+              <svg viewBox="0 0 48 48" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
+                <circle cx="24" cy="24" r="20" fill="none" stroke="var(--mui-palette-divider)" strokeWidth="5" />
+                <circle
+                  cx="24" cy="24" r="20" fill="none" stroke="var(--mui-palette-primary-main)"
+                  strokeWidth="5" strokeLinecap="round" pathLength="100"
+                  strokeDasharray={`${order.payment_percentage} 100`}
+                />
+              </svg>
+              {amountFormat.format(order.payment_percentage)}%
+            </dd>
+          )}
         </div>
         {order.overpaid_amount !== null && order.overpaid_amount > 0 && (
           <div>
@@ -147,6 +166,6 @@ export default function OrderPaymentForm({
           </div>
         )}
       </dl>
-    </>
+    </div>
   );
 }

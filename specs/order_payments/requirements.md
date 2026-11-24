@@ -193,3 +193,19 @@ R28. GIVEN a print order in new with no saved budget
      THEN the detail page displays the recorded amount and currency and shows
           that the final total is unavailable until a budget is saved.
 ```
+
+## Revision — Circular payment indicator (2026-11-23)
+
+```text
+R29. GIVEN order detail or the row payment dialog displays a payment summary
+           with a numeric payment_percentage
+     WHEN the summary loads or a payment save returns a new summary
+     THEN a circular indicator fills in proportion to the confirmed percentage
+     AND the localized percentage remains visible and is available to
+         assistive technology as a named value on a 0–100 scale.
+
+R30. GIVEN the payment summary has a null payment_percentage
+     WHEN it renders in order detail or the row payment dialog
+     THEN it displays Total final no disponible as accessible text
+     AND it exposes no numeric value or circular indicator.
+```

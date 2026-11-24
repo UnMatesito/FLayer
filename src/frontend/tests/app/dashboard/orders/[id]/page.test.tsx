@@ -195,6 +195,26 @@ describe('Order detail layout', () => {
 describe('Order payments', () => {
   beforeEach(() => vi.resetAllMocks());
 
+  it.each([[0, '0%'], [37.25, '37,25%'], [100, '100%']] as const)(
+    'displays the confirmed percentage %s in an accessible circular meter',
+    async (percentage, formatted) => {
+      await renderPage({
+        status: OrderStatuses.DELIVERED,
+        paid_amount: percentage,
+        total_amount: 100,
+        payment_percentage: percentage,
+        is_paid_in_full: percentage === 100,
+      });
+      const meter = await screen.findByRole('meter', { name: 'Porcentaje pagado' });
+      expect(meter.textContent).toBe(formatted);
+      expect(meter.getAttribute('aria-valuemin')).toBe('0');
+      expect(meter.getAttribute('aria-valuemax')).toBe('100');
+      expect(meter.getAttribute('aria-valuenow')).toBe(String(percentage));
+      expect(meter.getAttribute('aria-valuetext')).toBe(formatted);
+      expect(meter.querySelector('[aria-hidden="true"]')).toBeTruthy();
+    },
+  );
+
   it.each(['print', 'product'] as const)('shows a read-only payment on a new %s order', async (category) => {
     await renderPage({
       order_category: category, work_type: category === 'product' ? 'product' : 'impresion_3d',
@@ -212,6 +232,7 @@ describe('Order payments', () => {
     await renderPage(quoting);
     const amount = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Importe pagado' });
     expect(screen.getByText('Total final no disponible')).toBeTruthy();
+    expect(screen.queryByRole('meter', { name: 'Porcentaje pagado' })).toBeNull();
     const confirmed = buildOrder({ ...quoting, paid_amount: 40.25 });
     vi.mocked(api.updateOrderPayment).mockResolvedValue(confirmed);
     vi.mocked(api.fetchOrderDetail).mockResolvedValue(confirmed);
@@ -222,6 +243,7 @@ describe('Order payments', () => {
     await waitFor(() => expect(amount.value).toBe('40.25'));
     expect(api.updateOrderPayment).toHaveBeenCalledExactlyOnceWith('ord-test-1', { paid_amount: 40.25, currency: 'ARS' });
     expect(screen.getByText('Total final no disponible')).toBeTruthy();
+    expect(screen.queryByRole('meter', { name: 'Porcentaje pagado' })).toBeNull();
     expect(save.disabled).toBe(true);
   });
 
@@ -245,6 +267,8 @@ describe('Order payments', () => {
       payment_percentage: 100, outstanding_amount: 0, overpaid_amount: 10, is_paid_in_full: true,
     };
     expect(amount.value).toBe('40');
+    const meter = screen.getByRole('meter', { name: 'Porcentaje pagado' });
+    expect(meter.getAttribute('aria-valuenow')).toBe('40');
     expect(close.disabled).toBe(true);
     await user.clear(amount);
     await user.type(amount, '110,00');
@@ -258,9 +282,11 @@ describe('Order payments', () => {
     await user.click(save);
     await waitFor(() => expect(save.disabled).toBe(true));
     expect(close.disabled).toBe(true);
+    expect(meter.getAttribute('aria-valuenow')).toBe('40');
     expect(api.updateOrderPayment).toHaveBeenCalledWith('ord-test-1', { paid_amount: 110, currency: 'ARS' });
     finishPayment(payment);
     await waitFor(() => expect(close.disabled).toBe(false));
+    expect(meter.getAttribute('aria-valuenow')).toBe('100');
     expect(screen.getByText('Saldo a favor')).toBeTruthy();
 
     vi.mocked(api.fetchOrderDetail).mockResolvedValue(buildOrder({ ...base, ...payment, status: OrderStatuses.CLOSED }));
