@@ -1,6 +1,10 @@
+from datetime import date
+from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +24,7 @@ from backend.schemas.order import (
     PublicOrderCreate,
 )
 from backend.services.email_service import email_service
+from backend.services.order_attachment_service import attachment_service
 
 router = APIRouter()
 
@@ -122,6 +127,9 @@ async def _create_order_record(
     needs_3d_modelling: bool,
     dimensions: str | None,
     type_of_delivery: str,
+    model_links: list[str],
+    needed_by_date: date | None = None,
+    referral_source: str | None = None,
 ) -> Order:
     order = Order(
         user_id=user_id,
@@ -139,6 +147,9 @@ async def _create_order_record(
         needs_3d_modelling=needs_3d_modelling,
         dimensions=dimensions,
         type_of_delivery=type_of_delivery,
+        model_links=model_links,
+        needed_by_date=needed_by_date,
+        referral_source=referral_source,
     )
     db.add(order)
     await db.commit()
@@ -175,6 +186,17 @@ async def create_public_order(
     body: PublicOrderCreate,
     db: AsyncSession = Depends(get_db),
 ) -> Order:
+    order, customer, user = await _create_public_order(body, db, [])
+    if not body.skip_client_notification:
+        await email_service.send_order_received(order, customer.email, user, customer.name)
+    return order
+
+
+async def _create_public_order(
+    body: PublicOrderCreate,
+    db: AsyncSession,
+    stored_attachments: list[dict],
+) -> tuple[Order, Customer, User]:
     if not body.work_type:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -195,7 +217,8 @@ async def create_public_order(
         db, user_id, body.customer.name, body.customer.email, body.customer.phone
     )
 
-    files_data = [f.model_dump() for f in body.files] if body.files else None
+    files_data = [f.model_dump() for f in body.files] if body.files else []
+    files_data.extend(stored_attachments)
     line_items_data = [item.model_dump() for item in body.line_items] if body.line_items else None
 
     line_items_data, total = await _resolve_line_items_and_total(
@@ -208,7 +231,7 @@ async def create_public_order(
         customer_id=customer.id,
         work_type=body.work_type,
         description=body.description,
-        files_data=files_data,
+        files_data=files_data or None,
         status=OrderStatuses.NEW,
         client_notified=not body.skip_client_notification,
         fixed_product_id=body.fixed_product_id,
@@ -219,12 +242,65 @@ async def create_public_order(
         needs_3d_modelling=body.needs_3d_modelling,
         dimensions=body.dimensions,
         type_of_delivery=body.type_of_delivery,
+        model_links=body.model_links,
+        needed_by_date=body.needed_by_date,
+        referral_source=body.referral_source,
     )
 
-    if not body.skip_client_notification:
-        await email_service.send_order_received(order, customer.email, user, customer.name)
+    return order, customer, user
 
-    return order
+
+@router.post("/api/public/orders/with-attachments", response_model=OrderResponse, status_code=201)
+async def create_public_order_with_attachments(
+    order: str = Form(...),
+    model_files: list[UploadFile] = File(default=[]),
+    reference_images: list[UploadFile] = File(default=[]),
+    db: AsyncSession = Depends(get_db),
+) -> Order:
+    try:
+        body = PublicOrderCreate.model_validate_json(order)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors(include_context=False)) from exc
+    await _resolve_user_id_from_token(body.token, db)
+    if body.order_category != "print" and (model_files or reference_images):
+        raise HTTPException(status_code=422, detail="Los productos no aceptan archivos adjuntos")
+    staged = await attachment_service.store(model_files, reference_images)
+    try:
+        created, customer, user = await _create_public_order(body, db, staged)
+    except Exception:
+        attachment_service.delete(staged)
+        await db.rollback()
+        raise
+    if not body.skip_client_notification:
+        await email_service.send_order_received(created, customer.email, user, customer.name)
+    return created
+
+
+@router.get("/api/orders/{order_id}/attachments/{index}")
+async def download_order_attachment(
+    order_id: UUID,
+    index: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> FileResponse:
+    result = await db.execute(
+        select(Order).where(Order.id == order_id, Order.user_id == current_user.id)
+    )
+    order = result.scalar_one_or_none()
+    if order is None or index < 0 or index >= len(order.files or []):
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    entry = (order.files or [])[index]
+    key = entry.get("storage_key")
+    if not key:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    path = attachment_service.safe_path(key)
+    if path is None or not path.is_file():
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    return FileResponse(
+        path, filename=Path(entry.get("filename") or "attachment").name,
+        media_type="application/octet-stream",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/api/orders", response_model=OrderResponse, status_code=201)
@@ -267,6 +343,9 @@ async def create_internal_order(
         needs_3d_modelling=body.needs_3d_modelling,
         dimensions=body.dimensions,
         type_of_delivery=body.type_of_delivery,
+        model_links=body.model_links,
+        needed_by_date=body.needed_by_date,
+        referral_source=body.referral_source,
     )
 
     if not body.skip_client_notification:

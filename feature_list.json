@@ -18,6 +18,7 @@
     { "name": "dash_enhancement", "status": "done", "depends_on": [ "dashboard", "brand_identity" ] },
     { "name": "multi_language", "status": "pending", "depends_on": [ "authentication" ] },
     { "name": "order_payments", "status": "done", "depends_on": [ "order_status" ] },
-    { "name": "export_final_budget", "status": "spec_ready", "depends_on": [ "generate_budget", "order_payments" ] }
+    { "name": "export_final_budget", "status": "spec_ready", "depends_on": [ "generate_budget", "order_payments" ] },
+    { "name": "order_retention", "status": "spec_ready", "depends_on": [ "create_order", "order_status", "reports" ] }
   ]
 }

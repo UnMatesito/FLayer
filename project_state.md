@@ -1,8 +1,8 @@
 # Project State
 
-**Current feature:** `order_payments` — DONE; R29–R30 independently reviewed and approved 2026-11-23.
-**Status:** 16 features done, 1 cancelled, 1 spec ready, 1 pending.
-**Next:** `export_final_budget` is ready for human spec review.
+**Current feature:** `create_order` — complete.
+**Status:** 16 features done, 1 cancelled, 2 spec ready, 1 pending.
+**Next:** `order_retention` and `export_final_budget` await human spec approval.
 
 ## Architecture
 
@@ -37,4 +37,4 @@ PDF export requires human spec approval.
 
 ## Next
 
-Review `export_final_budget` and resolve its payment-terms question.
+Proceed with an approved spec when ready.

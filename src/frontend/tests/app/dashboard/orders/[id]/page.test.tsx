@@ -42,6 +42,7 @@ vi.mock('@/app/api', async (importOriginal) => {
     fetchOrderStatusHistory: vi.fn(),
     updateOrderStatus: vi.fn(),
     updateOrderPayment: vi.fn(),
+    downloadOrderAttachment: vi.fn(),
   };
 });
 
@@ -167,6 +168,57 @@ describe('OrderDetailPage R18/R19 delivery-cost button visibility', () => {
 });
 
 describe('Order detail layout', () => {
+  it('groups attachments and uses their original indices for previews and downloads', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:reference-preview');
+    URL.revokeObjectURL = vi.fn();
+    vi.mocked(api.downloadOrderAttachment).mockResolvedValue(new Blob(['image'], { type: 'image/png' }));
+    await renderPage({
+      files: [
+        { kind: 'model', filename: 'pieza.stl', storage_key: 'a'.repeat(32) + '.stl' },
+        { kind: 'reference_image', filename: 'foto.png', storage_key: 'b'.repeat(32) + '.png' },
+        { kind: 'model', filename: 'soporte.3mf', storage_key: 'c'.repeat(32) + '.3mf' },
+        { filename: 'archivo anterior', url: 'https://example.com/archivo' },
+      ],
+    });
+
+    const attachments = await screen.findByRole('region', { name: 'Archivos' });
+    const photos = within(attachments).getByRole('region', { name: 'Fotos de referencia' });
+    const models = within(attachments).getByRole('region', { name: 'Modelos' });
+    const other = within(attachments).getByRole('region', { name: 'Otros archivos' });
+    expect(await within(photos).findByRole('img', { name: 'Referencia foto.png' })).toBeTruthy();
+    expect(within(photos).getByRole('button', { name: 'Descargar foto.png' })).toBeTruthy();
+    expect(within(other).getByText('https://example.com/archivo')).toBeTruthy();
+    expect(api.downloadOrderAttachment).toHaveBeenCalledExactlyOnceWith('ord-test-1', 1);
+
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    try {
+      await userEvent.setup().click(within(models).getByRole('button', { name: 'Descargar soporte.3mf' }));
+      await waitFor(() => expect(click).toHaveBeenCalledOnce());
+      expect(api.downloadOrderAttachment).toHaveBeenLastCalledWith('ord-test-1', 2);
+    } finally {
+      click.mockRestore();
+    }
+  });
+  it('shows pickup, deadline, referral and print model link without delivery costs', async () => {
+    await renderPage({
+      type_of_delivery: 'Lo paso a buscar', needed_by_date: '2026-12-15',
+      referral_source: 'walk_in', model_link: 'https://example.com/model.stl',
+    });
+    const details = await screen.findByRole('region', { name: 'Detalles del pedido' });
+    expect(within(details).getByText('Lo paso a buscar')).toBeTruthy();
+    expect(within(details).getByText('2026-12-15')).toBeTruthy();
+    expect(within(details).getByText('Pasé por el local')).toBeTruthy();
+    expect(within(details).getByRole('link', { name: 'Abrir modelo' }).getAttribute('href')).toBe('https://example.com/model.stl');
+    expect(within(details).queryByText('Agregar costo de Entrega')).toBeNull();
+  });
+  it('R56 displays every model link in saved order', async () => {
+    const modelLinks = ['https://example.com/first', 'https://example.com/second'];
+    await renderPage({ model_links: modelLinks, model_link: modelLinks[0] });
+    const details = await screen.findByRole('region', { name: 'Detalles del pedido' });
+    const links = within(details).getAllByRole('link', { name: /Abrir modelo/ });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(modelLinks);
+    expect(links.map((link) => link.getAttribute('target'))).toEqual(['_blank', '_blank']);
+  });
   it('keeps payment, delivery and history together and places the budget in its own region', async () => {
     await renderPage({ status: OrderStatuses.QUOTING, has_budget: true, type_of_delivery: 'Delivery' }, [{
       id: 'history-1', order_id: 'ord-test-1', from_status: 'new', to_status: 'quoting',

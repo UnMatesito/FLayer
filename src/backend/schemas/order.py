@@ -1,12 +1,42 @@
-from datetime import datetime
-from typing import Any, Literal
+from datetime import date, datetime
+from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, computed_field, field_validator, model_validator
 
 from backend.schemas.order_payment import OrderPaymentSummary
 
-DELIVERY_TYPES = ("Presencial acordado", "Delivery")
+DELIVERY_TYPES = ("Presencial acordado", "Delivery", "Lo paso a buscar")
+REFERRAL_LABELS = {
+    "instagram": "Instagram",
+    "facebook": "Facebook",
+    "google": "Google",
+    "recommendation": "Recomendación",
+    "walk_in": "Pasé por el local",
+    "other": "Otro",
+    "unknown": "No recuerdo",
+}
+ReferralSource = Literal[
+    "instagram", "facebook", "google", "recommendation", "walk_in", "other", "unknown"
+]
+
+
+def validate_model_url(value: str) -> str:
+    value = value.strip()
+    parsed = urlsplit(value)
+    if (
+        len(value) > 2048
+        or any(character.isspace() for character in value)
+        or parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+    ):
+        raise ValueError("Enlace al modelo debe ser una URL HTTP(S) válida de hasta 2048 caracteres")
+    parsed.port  # urlsplit validates the port's syntax and range on access.
+    return value
+
+
+ModelLink = Annotated[str, AfterValidator(validate_model_url)]
 
 
 class CustomerCreate(BaseModel):
@@ -49,7 +79,36 @@ class OrderCreate(BaseModel):
     needs_3d_printing: bool = False
     needs_3d_modelling: bool = False
     dimensions: str | None = None
-    type_of_delivery: Literal["Presencial acordado", "Delivery"]
+    type_of_delivery: Literal["Presencial acordado", "Delivery", "Lo paso a buscar"]
+    model_links: list[ModelLink] = Field(default_factory=list)
+    model_link: ModelLink | None = None
+    needed_by_date: date | None = None
+    referral_source: ReferralSource | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def prefer_model_links(cls, value: object) -> object:
+        if isinstance(value, dict) and "model_links" in value and "model_link" in value:
+            return {key: item for key, item in value.items() if key != "model_link"}
+        return value
+
+    @field_validator("model_link", mode="before")
+    @classmethod
+    def blank_legacy_model_link(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("needed_by_date", mode="before")
+    @classmethod
+    def valid_needed_by_date(cls, value: object) -> object:
+        if value is None or value == "":
+            return None
+        if isinstance(value, str):
+            if len(value) != 10 or value[4] != "-" or value[7] != "-":
+                raise ValueError("La fecha debe tener formato YYYY-MM-DD")
+            date.fromisoformat(value)
+        return value
 
     @field_validator("work_type")
     @classmethod
@@ -77,6 +136,8 @@ class OrderCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_print_services(self) -> "OrderCreate":
+        if self.model_link is not None:
+            self.model_links = [self.model_link]
         if self.order_category == "print" and not (
             self.needs_3d_printing or self.needs_3d_modelling
         ):
@@ -85,6 +146,8 @@ class OrderCreate(BaseModel):
                 "or needs_3d_modelling"
             )
         if self.order_category == "product":
+            if self.model_links:
+                raise ValueError("Los productos no aceptan enlaces a modelos")
             self.needs_3d_printing = False
             self.needs_3d_modelling = False
         return self
@@ -104,6 +167,9 @@ class OrderResponse(BaseModel):
     needs_3d_modelling: bool
     dimensions: str | None = None
     type_of_delivery: str
+    model_links: list[str]
+    needed_by_date: date | None = None
+    referral_source: str | None = None
     delivery_embalaje: float | None = None
     delivery_precio_envio: float | None = None
     filament_id: UUID | None = None
@@ -117,6 +183,11 @@ class OrderResponse(BaseModel):
 
     model_config = {"from_attributes": True}
 
+    @computed_field
+    @property
+    def model_link(self) -> str | None:
+        return self.model_links[0] if self.model_links else None
+
 
 class OrderDetailResponse(OrderResponse, OrderPaymentSummary):
     customer_name: str
@@ -126,6 +197,7 @@ class OrderDetailResponse(OrderResponse, OrderPaymentSummary):
 class PublicOrderCreate(OrderCreate):
     token: str | None = None
     skip_client_notification: bool = False
+    referral_source: ReferralSource
 
     @field_validator("files")
     @classmethod

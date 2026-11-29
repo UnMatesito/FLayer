@@ -98,6 +98,10 @@ function overview(overrides: Partial<ReportsOverview> = {}): ReportsOverview {
       { status: OrderStatuses.NEW, orders: 1, revenue: 500 },
       { status: OrderStatuses.DELIVERED, orders: 2, revenue: 1000 },
     ],
+    referral_sources: [
+      { source: 'instagram', label: 'Instagram', orders: 2, share_pct: 66.7 },
+      { source: 'missing', label: 'Sin dato', orders: 1, share_pct: 33.3 },
+    ],
     production: { delivered_orders: 2, average_cycle_days: 1.5 },
     financial: {
       current: {
@@ -174,6 +178,15 @@ describe('reports page', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('shows referral counts and shares from the selected range', async () => {
+    await renderPage();
+    const section = await screen.findByRole('region', { name: 'Dónde nos conocieron' });
+    expect(section.textContent).toContain('Instagram');
+    expect(section.textContent).toContain('2 pedidos');
+    expect(section.textContent).toContain('66.7%');
+    expect(section.textContent).toContain('Sin dato');
   });
 
   it('shows Cerrado in the current-status chart', async () => {

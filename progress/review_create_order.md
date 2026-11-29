@@ -1,3 +1,38 @@
+# Review — create_order fresh form links (R42–R50, 2026-11-29)
+
+> **Resolved and approved on independent re-review (2026-11-29).** See the
+> latest reviewer verdict in `progress/impl_create_order.md`.
+
+## Verdict — REJECTED
+
+1. **R48 — overlapping rotations leave an earlier link active.** In
+   `src/backend/services/store_token_service.py:52`, the revocation UPDATE
+   can start before a concurrent rotation commits its replacement. The
+   second UPDATE waits on the original row, then misses the first
+   replacement because it was outside its statement snapshot. An isolated
+   PostgreSQL test reproduced the UPDATE/INSERT sequence with two
+   transactions and confirmed both replacement tokens remained active.
+   Serialize rotations per operator and add a PostgreSQL regression that
+   verifies the first replacement is rejected after the second rotation.
+2. **R47 — the concurrency test does not verify persisted link usability.**
+   `test_concurrent_token_creations_are_independent` uses two fake sessions
+   whose commits only yield control. It verifies distinct generated values.
+   Exercise concurrent creation through independent PostgreSQL transactions,
+   then verify both committed tokens resolve through public intake.
+
+### Verification
+
+- The full backend suite passed 383 tests at 91% overall coverage. The token
+  service reached 80%, and the token API, model, and public resolver reached
+  100%. The isolated overlap case failed as described above.
+- All six StoreLink tests passed. The full frontend suite recorded 153
+  passes and the existing R20 homepage hero assertion failure. Browser
+  clipboard verification remains open.
+- All seven revision tasks are checked. The existing traceability map
+  covers R42–R50. R47 and R48 need the regression checks above.
+
+---
+
 # Review — create_order (R8-R24, 2026-09-09)
 
 > **Resolved & re-review approved** — 2026-09-09. Finding 1 fixed (R18/R19 test added); see `progress/impl_create_order.md` reviewer verdict.

@@ -13,7 +13,7 @@ import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import ProtectedRoute from '@/app/protected-route';
 import {
-  ApiResponseError, fetchOrderDetail, updateOrderStatus,
+  ApiResponseError, referralLabel, fetchOrderDetail, updateOrderStatus,
   fetchBudget, fetchPrinters, fetchOrderStatusHistory,
   type OrderDetail, type BudgetResponse, type Printer, type OrderStatusHistoryEntry,
 } from '@/app/api';
@@ -21,6 +21,7 @@ import { normalizeApiError } from '@/app/error-normalizer';
 import BudgetForm from '@/components/BudgetForm';
 import BudgetBreakdown from '@/components/BudgetBreakdown';
 import DeliveryCostDialog from '@/components/DeliveryCostDialog';
+import OrderAttachments from '@/components/OrderAttachments';
 import OrderPaymentForm, { useOrderPayment } from '@/components/OrderPaymentForm';
 import { statusColor, statusChipSx, statusLabel, workTypeLabel, getStatusActions, OrderStatuses } from '@/utils/order';
 
@@ -116,6 +117,7 @@ export default function OrderDetailPage() {
   }
 
   const actions = getStatusActions(order.work_type)[order.status] || [];
+  const modelLinks = order.model_links ?? (order.model_link ? [order.model_link] : []);
   const isMutationPending = statusMutation.isPending;
   const printingBlockedByMissingBudget = !isProduct && order.status === OrderStatuses.QUOTING && (budgetLoading || !budget);
   const closureError = statusMutation.isError && statusMutation.variables?.newStatus === OrderStatuses.CLOSED;
@@ -195,6 +197,26 @@ export default function OrderDetailPage() {
                       <TableCell className="font-mono">{order.dimensions}</TableCell>
                     </TableRow>
                   )}
+                  {modelLinks.length > 0 && (
+                    <TableRow>
+                      <TableCell className="font-semibold">{modelLinks.length === 1 ? 'Enlace al modelo' : 'Enlaces al modelo'}</TableCell>
+                      <TableCell>
+                        <ul className="flex flex-col gap-0.5">
+                          {modelLinks.map((link, index) => (
+                            <li key={`${link}-${index}`}>
+                              <a href={link} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                                {modelLinks.length === 1 ? 'Abrir modelo' : `Abrir modelo ${index + 1}`}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {order.needed_by_date && <TableRow><TableCell className="font-semibold">¿Cuándo lo necesitás?</TableCell>
+                    <TableCell>{order.needed_by_date}</TableCell></TableRow>}
+                  <TableRow><TableCell className="font-semibold">¿Dónde nos conociste?</TableCell>
+                    <TableCell>{referralLabel(order.referral_source)}</TableCell></TableRow>
                   <TableRow>
                     <TableCell className="font-semibold">Entrega</TableCell>
                     <TableCell>{order.type_of_delivery}</TableCell>
@@ -207,18 +229,9 @@ export default function OrderDetailPage() {
                     <TableCell className="font-semibold">Fecha de Creación</TableCell>
                     <TableCell>{new Date(order.created_at).toLocaleDateString()}</TableCell>
                   </TableRow>
-                  {order.files && order.files.length > 0 && (
-                    <TableRow>
-                      <TableCell className="font-semibold">Archivos</TableCell>
-                      <TableCell>
-                        {order.files.map((f, i) => (
-                          <p key={i} className="text-sm text-slate">{f.filename}: {f.url}</p>
-                        ))}
-                      </TableCell>
-                    </TableRow>
-                  )}
                 </TableBody>
               </Table>
+              {order.files && order.files.length > 0 && <OrderAttachments orderId={order.id} files={order.files} />}
               <section className="mt-3 border-t border-line pt-3">
                 <OrderPaymentForm order={order} payment={payment} inputId="order-payment-amount" />
                 {closureError && (

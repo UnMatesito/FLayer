@@ -1,10 +1,10 @@
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.store_token import StoreToken
+from backend.services.store_token_service import active_store_token_query
 
 
 async def resolve_user_id_from_token(
@@ -18,7 +18,7 @@ async def resolve_user_id_from_token(
         )
 
     result = await db.execute(
-        select(StoreToken).where(StoreToken.token == token)
+        active_store_token_query().where(StoreToken.token == token)
     )
     store_token = result.scalar_one_or_none()
 

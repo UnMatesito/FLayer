@@ -98,6 +98,32 @@ def _overview(
     return response.json()
 
 
+def test_referral_breakdown_counts_range_and_tenant(
+    client, db_session, auth_headers, test_user, other_user,
+):
+    customer = _customer(db_session, test_user)
+    for source, day in [("instagram", 2), ("instagram", 3), ("walk_in", 4), (None, 5)]:
+        _order(db_session, test_user, customer, created_at=_dt(2026, 10, day)).referral_source = source
+    _order(db_session, test_user, customer, created_at=_dt(2026, 9, 30)).referral_source = "facebook"
+    foreign_customer = _customer(db_session, other_user)
+    _order(db_session, other_user, foreign_customer, created_at=_dt(2026, 10, 4)).referral_source = "google"
+    db_session.flush()
+
+    rows = _overview(client, auth_headers)["referral_sources"]
+    by_source = {row["source"]: row for row in rows}
+    assert len(rows) == 8
+    assert by_source["instagram"]["orders"] == 2
+    assert by_source["instagram"]["share_pct"] == 50.0
+    assert by_source["walk_in"]["orders"] == 1
+    assert by_source["missing"]["label"] == "Sin dato"
+    assert by_source["missing"]["share_pct"] == 25.0
+    assert by_source["google"]["orders"] == 0
+    assert by_source["facebook"]["orders"] == 0
+    assert all(row["share_pct"] == 0 for row in _overview(
+        client, auth_headers, "2026-11-01", "2026-11-30"
+    )["referral_sources"])
+
+
 def test_closure_preserves_report_delivery_and_financial_attribution(
     client, db_session, auth_headers, test_user, monkeypatch,
 ):
@@ -886,6 +912,7 @@ class TestFinancialAdditive:
             "top_customers",
             "top_products",
             "materials",
+            "referral_sources",
         }
         assert set(data["financial"]) == {
             "current",

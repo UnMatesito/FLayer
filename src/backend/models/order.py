@@ -1,12 +1,12 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import CheckConstraint, ForeignKey, Numeric, String, Text, func, text
 from sqlalchemy import JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 
 from backend.database import Base
 from backend.models.order_status import OrderStatuses
@@ -17,8 +17,12 @@ class Order(Base):
     __table_args__ = (
         CheckConstraint("order_category IN ('print', 'product')", name="ck_orders_order_category_valid"),
         CheckConstraint(
-            "type_of_delivery IN ('Presencial acordado', 'Delivery')",
+            "type_of_delivery IN ('Presencial acordado', 'Delivery', 'Lo paso a buscar')",
             name="ck_orders_delivery_type_valid",
+        ),
+        CheckConstraint(
+            "referral_source IN ('instagram', 'facebook', 'google', 'recommendation', 'walk_in', 'other', 'unknown')",
+            name="ck_orders_referral_source_valid",
         ),
         CheckConstraint("delivery_embalaje >= 0", name="ck_orders_delivery_embalaje_non_negative"),
         CheckConstraint("delivery_precio_envio >= 0", name="ck_orders_delivery_envio_non_negative"),
@@ -51,6 +55,11 @@ class Order(Base):
         nullable=False, default=False, server_default=text("false")
     )
     dimensions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    model_links: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")
+    )
+    needed_by_date: Mapped[date | None] = mapped_column(nullable=True)
+    referral_source: Mapped[str | None] = mapped_column(String(30), nullable=True)
     type_of_delivery: Mapped[str] = mapped_column(
         String(30), nullable=False, default="Presencial acordado", server_default="Presencial acordado"
     )

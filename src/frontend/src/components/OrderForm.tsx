@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, type Dispatch, type SetStateAction } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   TextField, Button, RadioGroup,
@@ -9,11 +9,67 @@ import {
 } from '@mui/material';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
-  createPublicOrder, fetchPublicProducts, DELIVERY_TYPE_OPTIONS,
-  type DeliveryType, type FileInfo, type LineItem, type OrderCategory,
+  ApiResponseError, createPublicOrder, createPublicOrderWithAttachments, fetchPublicProducts,
+  DELIVERY_TYPE_OPTIONS, REFERRAL_OPTIONS,
+  type DeliveryType, type LineItem, type OrderCategory, type OrderPayload, type ReferralSource,
 } from '@/app/api';
 import ProductSelector from '@/components/ProductSelector';
 import { FlayerLogo } from '@/components/FlayerLogo';
+import ModelLinkFields, { getModelLinks, isValidModelLink } from '@/components/ModelLinkFields';
+
+function isInvalidStoreToken(error: unknown) {
+  return error instanceof ApiResponseError && error.status === 404 && error.message === 'Invalid store token';
+}
+
+type AttachmentInputProps = {
+  id: string;
+  label: string;
+  accept: string;
+  files: File[];
+  setFiles: Dispatch<SetStateAction<File[]>>;
+};
+
+function AttachmentInput({ id, label, accept, files, setFiles }: AttachmentInputProps) {
+  return (
+    <div className="flex flex-col gap-1">
+      <input
+        id={id}
+        className="peer sr-only"
+        type="file"
+        multiple
+        accept={accept}
+        onChange={(event) => {
+          const selected = Array.from(event.currentTarget.files ?? []);
+          setFiles((previous) => [...previous, ...selected]);
+          event.currentTarget.value = '';
+        }}
+      />
+      <label
+        className="w-fit cursor-pointer rounded border border-line px-2 py-1 text-sm font-medium text-slate hover:border-primary peer-focus-visible:outline-2 peer-focus-visible:outline-primary"
+        htmlFor={id}
+      >
+        {label}
+      </label>
+      {files.length > 0 && (
+        <ul className="flex flex-col gap-1 text-sm text-slate">
+          {files.map((file, index) => (
+            <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-2">
+              <span className="min-w-0 break-all">{file.name}</span>
+              <button
+                aria-label={`Quitar ${file.name}`}
+                className="shrink-0 rounded px-1 py-1 text-primary hover:underline"
+                onClick={() => setFiles((previous) => previous.filter((_, position) => position !== index))}
+                type="button"
+              >
+                Quitar
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export default function OrderForm() {
   const searchParams = useSearchParams();
@@ -27,16 +83,19 @@ export default function OrderForm() {
   const [needsModelling, setNeedsModelling] = useState(false);
   const [dimensions, setDimensions] = useState('');
   const [deliveryType, setDeliveryType] = useState<'' | DeliveryType>('');
+  const [neededByDate, setNeededByDate] = useState('');
+  const [referralSource, setReferralSource] = useState<'' | ReferralSource>('');
+  const [modelFiles, setModelFiles] = useState<File[]>([]);
+  const [referenceImages, setReferenceImages] = useState<File[]>([]);
   const [description, setDescription] = useState('');
-  const [fileUrl, setFileUrl] = useState('');
-  const [fileName, setFileName] = useState('');
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const productsQuery = useQuery({
     queryKey: ['public-products', token],
     queryFn: () => fetchPublicProducts(token),
-    enabled: orderCategory === 'product',
+    enabled: Boolean(token),
+    retry: (failureCount, error) => !isInvalidStoreToken(error) && failureCount < 3,
   });
 
   const descriptionText = useMemo(() => {
@@ -85,19 +144,10 @@ export default function OrderForm() {
   const selectedIds = new Set(lineItems.map((item) => item.product_id));
 
   const mutation = useMutation({
-    mutationFn: (data: {
-      customer: { name: string; email: string; phone: string };
-      work_type: 'impresion_3d' | 'diseno_3d' | 'product';
-      description: string;
-      token?: string;
-      files?: FileInfo[];
-      line_items?: LineItem[];
-      order_category: OrderCategory;
-      needs_3d_printing: boolean;
-      needs_3d_modelling: boolean;
-      dimensions?: string | null;
-      type_of_delivery: DeliveryType;
-    }) => createPublicOrder(data),
+    mutationFn: ({ payload, models, images }: { payload: OrderPayload; models: File[]; images: File[] }) =>
+      models.length || images.length
+        ? createPublicOrderWithAttachments(payload, models, images)
+        : createPublicOrder(payload),
   });
 
   const handleCategoryChange = (value: OrderCategory) => {
@@ -105,14 +155,17 @@ export default function OrderForm() {
     setSubmitError(null);
     if (value === 'product') {
       setLineItems([]);
+      setModelFiles([]);
+      setReferenceImages([]);
     } else {
       setNeedsPrinting(true);
       setNeedsModelling(false);
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (productsQuery.isLoading) return;
     if (!orderCategory) {
       setSubmitError('Elegí una categoría para continuar.');
       return;
@@ -125,24 +178,46 @@ export default function OrderForm() {
       setSubmitError('Elegí el tipo de entrega.');
       return;
     }
-
-    const files: FileInfo[] | undefined =
-      fileUrl && fileName ? [{ filename: fileName, url: fileUrl }] : undefined;
+    if (!referralSource) {
+      setSubmitError('Respondé dónde nos conociste.');
+      return;
+    }
+    const modelLinks = getModelLinks(e.currentTarget);
+    if (modelLinks.some((link) => !isValidModelLink(link))) {
+      setSubmitError('Ingresá enlaces al modelo HTTP(S) válidos de hasta 2048 caracteres.');
+      return;
+    }
+    const selected = [...modelFiles, ...referenceImages];
+    const validExtension = (file: File, allowed: string[]) =>
+      allowed.some((extension) => file.name.toLowerCase().endsWith(extension));
+    if (modelFiles.some((file) => !validExtension(file, ['.stl', '.3mf', '.obj'])) ||
+        referenceImages.some((file) => !validExtension(file, ['.jpg', '.jpeg', '.png', '.webp'])) ||
+        selected.some((file) => file.size === 0)) {
+      setSubmitError('Revisá el formato de los archivos; no se admiten archivos vacíos.');
+      return;
+    }
+    if (selected.length > 10 || referenceImages.some((file) => file.size > 10 * 1024 * 1024) ||
+        selected.reduce((sum, file) => sum + file.size, 0) > 200 * 1024 * 1024) {
+      setSubmitError('Máximo 10 archivos; imágenes de hasta 10 MB y 200 MB en total.');
+      return;
+    }
 
     setSubmitError(null);
-    mutation.mutate({
+    mutation.mutate({ payload: {
       customer: { name: name.trim(), email, phone },
       work_type: workType,
       description: descriptionText,
       token,
-      files,
       line_items: lineItems.length > 0 ? lineItems : undefined,
       order_category: orderCategory,
       needs_3d_printing: orderCategory === 'print' && needsPrinting,
       needs_3d_modelling: orderCategory === 'print' && needsModelling,
       dimensions: dimensions.trim() || null,
       type_of_delivery: deliveryType,
-    });
+      model_links: modelLinks,
+      needed_by_date: neededByDate || null,
+      referral_source: referralSource,
+    }, models: modelFiles, images: referenceImages });
   };
 
   const resetForm = () => {
@@ -154,9 +229,11 @@ export default function OrderForm() {
     setNeedsModelling(false);
     setDimensions('');
     setDeliveryType('');
+    setNeededByDate('');
+    setReferralSource('');
+    setModelFiles([]);
+    setReferenceImages([]);
     setDescription('');
-    setFileUrl('');
-    setFileName('');
     setLineItems([]);
     setSubmitError(null);
     mutation.reset();
@@ -195,6 +272,16 @@ export default function OrderForm() {
           ¡Pedido recibido! Te contactaremos pronto.
         </Alert>
         <Button variant="outlined" onClick={resetForm}>Nuevo Pedido</Button>
+      </div>
+    );
+  }
+
+  if (isInvalidStoreToken(productsQuery.error) || isInvalidStoreToken(mutation.error)) {
+    return (
+      <div className="mx-auto max-w-[56.25rem] p-4">
+        <Alert severity="warning">
+          Este enlace de pedido ya no es válido. Pedile al taller un enlace nuevo.
+        </Alert>
       </div>
     );
   }
@@ -300,6 +387,25 @@ export default function OrderForm() {
               fullWidth
             />
 
+            <TextField
+              label="¿Cuándo lo necesitás?"
+              type="date"
+              value={neededByDate}
+              onChange={(e) => setNeededByDate(e.target.value)}
+              slotProps={{ inputLabel: { shrink: true } }}
+              fullWidth
+            />
+
+            {orderCategory === 'print' && (
+              <section className="flex flex-col gap-2" aria-label="Referencias para impresión">
+                <ModelLinkFields />
+                <AttachmentInput id="model-files" label="Archivos del modelo (opcional)"
+                  accept=".stl,.3mf,.obj" files={modelFiles} setFiles={setModelFiles} />
+                <AttachmentInput id="reference-images" label="Imágenes de referencia (opcional)"
+                  accept=".jpg,.jpeg,.png,.webp" files={referenceImages} setFiles={setReferenceImages} />
+              </section>
+            )}
+
             <FormControl>
               <FormLabel>Type of Delivery</FormLabel>
               <RadioGroup value={deliveryType} onChange={(e) => setDeliveryType(e.target.value as DeliveryType)}>
@@ -309,13 +415,14 @@ export default function OrderForm() {
               </RadioGroup>
             </FormControl>
 
-            <p className="text-sm font-medium text-slate">
-              Archivo (opcional) — Enlace a Drive, WeTransfer, etc.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <TextField label="Nombre del archivo" value={fileName} onChange={(e) => setFileName(e.target.value)} size="small" sx={{ flex: 1 }} />
-              <TextField label="URL del archivo" value={fileUrl} onChange={(e) => setFileUrl(e.target.value)} size="small" sx={{ flex: 2 }} />
-            </div>
+            <FormControl required>
+              <FormLabel>¿Dónde nos conociste?</FormLabel>
+              <RadioGroup value={referralSource} onChange={(e) => setReferralSource(e.target.value as ReferralSource)}>
+                {REFERRAL_OPTIONS.map((option) => (
+                  <FormControlLabel key={option.value} value={option.value} control={<Radio />} label={option.label} />
+                ))}
+              </RadioGroup>
+            </FormControl>
           </>
         )}
 
@@ -329,7 +436,7 @@ export default function OrderForm() {
           </Alert>
         )}
 
-        <Button type="submit" variant="contained" size="large" disabled={mutation.isPending}
+        <Button type="submit" variant="contained" size="large" disabled={productsQuery.isLoading || mutation.isPending}
           startIcon={mutation.isPending ? <CircularProgress size={20} /> : undefined}>
           {mutation.isPending ? 'Enviando...' : 'Enviar Pedido'}
         </Button>

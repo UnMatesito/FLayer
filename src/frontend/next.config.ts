@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // The order API allows 200 MiB of files, plus the order part and multipart headers.
+    proxyClientMaxBodySize: "202mb",
+  },
   async rewrites() {
     return [
       {

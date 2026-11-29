@@ -1,6 +1,55 @@
 # Current
 
-**Feature:** `order_payments` — DONE. R29–R30 independently reviewed and approved 2026-11-23.
+**Feature:** `create_order` — DONE.
+
+Each public form link expires two hours after issuance, including links
+already shared. Public intake rejects expired links and the dashboard issues
+a fresh link when no valid link is available. The human confirmed the live
+browser check. See `progress/impl_create_order.md`.
+
+The public form warns customers when a link is invalid and asks them to
+request a new one. All 21 order form tests and TypeScript passed.
+
+Both order forms page the shared product cards in up to four columns and two
+rows, based on available width. Arrow navigation preserves selected items.
+All 22 focused picker and form tests and TypeScript passed.
+
+**Queued:** `order_retention` spec ready for human approval. Daily cleanup
+would remove old production files and order-specific technical inputs five
+calendar months after closure or cancellation. Report and CSV inputs are
+preserved. See `specs/order_retention/{requirements,design,tasks}.md`.
+
+The upload correction aligns the Next.js rewrite limit with the order API's
+200 MiB file limit and preserves files across successive picker selections.
+The live rewrite test forwarded a multipart request above 10 MiB in full.
+Public and operator print order forms accept multiple model links. Order
+details show each URL, and migration 029 preserves existing single-link
+orders. Independent tests passed 400 backend and 38 focused frontend
+checks. Live browser verification remains open.
+
+Order details now show responsive model and reference photo grids under
+`Archivos`. The detail tests and TypeScript passed. The development database
+was verified at Alembic revision 029 with `orders.model_links` as `text[]`.
+
+Token writes now run one at a time per operator. PostgreSQL regressions verify
+that both concurrent creations remain usable and overlapping rotations revoke
+earlier links. The independent re-review passed 385 backend tests and all six
+StoreLink tests. Live browser verification remains open. See
+`progress/impl_create_order.md`.
+
+The requested public order form changes are specified in
+`specs/create_order/{requirements,design,tasks}.md`: optional print model link,
+model files and reference images; `Lo paso a buscar`; optional needed-by date;
+and a referral question with tenant-scoped statistics in Reportes. Existing R1
+and R16 were reconciled with the revision. The human approved implementation;
+the independent re-review approved it after upload validation fixes. Backend:
+374 tests passed, 91% coverage. Frontend: 146 tests passed with the previously
+documented homepage hero assertion failure; build and TypeScript passed.
+Live fresh migration and browser/Mailpit checks remain unverified as recorded in
+`progress/impl_create_order.md`. That prior revision was completed; the new
+R42–R50 revision moves `feature_list.json` to `in_progress`.
+The prior `order_payments` R29–R30
+revision was committed as `1442dde`.
 
 Circular payment indicator revision (2026-11-23, approved) →
 `specs/order_payments/{requirements,design,tasks}.md`. The shared payment

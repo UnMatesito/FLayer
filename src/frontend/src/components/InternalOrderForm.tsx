@@ -8,11 +8,12 @@ import {
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  createInternalOrder, fetchProducts, DELIVERY_TYPE_OPTIONS,
+  createInternalOrder, fetchProducts, DELIVERY_TYPE_OPTIONS, REFERRAL_OPTIONS,
   type DeliveryType, type InternalOrderPayload, type OrderCategory,
-  type Product, type LineItem,
+  type Product, type LineItem, type ReferralSource,
 } from '@/app/api';
 import ProductSelector from '@/components/ProductSelector';
+import ModelLinkFields, { getModelLinks, isValidModelLink } from '@/components/ModelLinkFields';
 
 interface Props {
   onSuccess?: () => void;
@@ -27,6 +28,8 @@ export default function InternalOrderForm({ onSuccess }: Props) {
   const [needsPrinting, setNeedsPrinting] = useState(true);
   const [needsModelling, setNeedsModelling] = useState(false);
   const [deliveryType, setDeliveryType] = useState<'' | DeliveryType>('');
+  const [neededByDate, setNeededByDate] = useState('');
+  const [referralSource, setReferralSource] = useState<'' | ReferralSource>('');
   const [description, setDescription] = useState('');
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const [skipNotification, setSkipNotification] = useState(false);
@@ -107,7 +110,7 @@ export default function InternalOrderForm({ onSuccess }: Props) {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!orderCategory) {
       setSubmitError('Elegí una categoría para continuar.');
@@ -121,6 +124,11 @@ export default function InternalOrderForm({ onSuccess }: Props) {
       setSubmitError('Elegí el tipo de entrega.');
       return;
     }
+    const modelLinks = getModelLinks(e.currentTarget);
+    if (modelLinks.some((link) => !isValidModelLink(link))) {
+      setSubmitError('Ingresá enlaces al modelo HTTP(S) válidos de hasta 2048 caracteres.');
+      return;
+    }
 
     const payload: InternalOrderPayload = {
       customer: { name: name.trim(), email, phone },
@@ -132,6 +140,9 @@ export default function InternalOrderForm({ onSuccess }: Props) {
       needs_3d_printing: orderCategory === 'print' && needsPrinting,
       needs_3d_modelling: orderCategory === 'print' && needsModelling,
       type_of_delivery: deliveryType,
+      needed_by_date: neededByDate || null,
+      model_links: modelLinks,
+      referral_source: referralSource || null,
     };
     setSubmitError(null);
     mutation.mutate(payload);
@@ -145,6 +156,8 @@ export default function InternalOrderForm({ onSuccess }: Props) {
     setNeedsPrinting(true);
     setNeedsModelling(false);
     setDeliveryType('');
+    setNeededByDate('');
+    setReferralSource('');
     setDescription('');
     setLineItems([]);
     setSkipNotification(false);
@@ -246,6 +259,11 @@ export default function InternalOrderForm({ onSuccess }: Props) {
         ) : null}
 
         {orderCategory && (
+          <>
+          <TextField label="¿Cuándo lo necesitás?" type="date" value={neededByDate}
+            onChange={(e) => setNeededByDate(e.target.value)}
+            slotProps={{ inputLabel: { shrink: true } }} fullWidth />
+          {orderCategory === 'print' && <ModelLinkFields />}
           <FormControl>
             <FormLabel>Type of Delivery</FormLabel>
             <RadioGroup value={deliveryType} onChange={(e) => setDeliveryType(e.target.value as DeliveryType)}>
@@ -254,6 +272,15 @@ export default function InternalOrderForm({ onSuccess }: Props) {
               ))}
             </RadioGroup>
           </FormControl>
+          <FormControl>
+            <FormLabel>¿Dónde nos conociste? (opcional)</FormLabel>
+            <RadioGroup value={referralSource} onChange={(e) => setReferralSource(e.target.value as ReferralSource)}>
+              {REFERRAL_OPTIONS.map((option) => (
+                <FormControlLabel key={option.value} value={option.value} control={<Radio />} label={option.label} />
+              ))}
+            </RadioGroup>
+          </FormControl>
+          </>
         )}
 
         <FormControlLabel control={<Checkbox checked={skipNotification} onChange={(e) => setSkipNotification(e.target.checked)} />} label="Cliente ya notificado (no enviar email)" />

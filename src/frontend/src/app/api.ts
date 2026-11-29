@@ -209,12 +209,27 @@ export type WorkType = 'impresion_3d' | 'diseno_3d' | 'product';
 
 export type OrderCategory = 'print' | 'product';
 
-export type DeliveryType = 'Presencial acordado' | 'Delivery';
+export type DeliveryType = 'Presencial acordado' | 'Delivery' | 'Lo paso a buscar';
 
 export const DELIVERY_TYPE_OPTIONS: { value: DeliveryType; label: string }[] = [
   { value: 'Presencial acordado', label: 'Presencial acordado' },
   { value: 'Delivery', label: 'Delivery' },
+  { value: 'Lo paso a buscar', label: 'Lo paso a buscar' },
 ];
+
+export const REFERRAL_OPTIONS = [
+  { value: 'instagram', label: 'Instagram' },
+  { value: 'facebook', label: 'Facebook' },
+  { value: 'google', label: 'Google' },
+  { value: 'recommendation', label: 'Recomendación' },
+  { value: 'walk_in', label: 'Pasé por el local' },
+  { value: 'other', label: 'Otro' },
+  { value: 'unknown', label: 'No recuerdo' },
+] as const;
+export type ReferralSource = (typeof REFERRAL_OPTIONS)[number]['value'];
+export function referralLabel(source: string | null | undefined): string {
+  return REFERRAL_OPTIONS.find((option) => option.value === source)?.label ?? 'Sin dato';
+}
 
 export interface LineItem {
   product_id: string;
@@ -235,6 +250,10 @@ export interface OrderPayload {
   needs_3d_modelling: boolean;
   dimensions?: string | null;
   type_of_delivery: DeliveryType;
+  model_link?: string | null;
+  model_links?: string[];
+  needed_by_date?: string | null;
+  referral_source?: ReferralSource | null;
 }
 
 export interface InternalOrderPayload extends OrderPayload {
@@ -250,7 +269,7 @@ export interface Order {
   customer_name?: string | null;
   work_type: string;
   description: string;
-  files: { filename: string; url: string }[] | null;
+  files: { filename: string; url?: string; kind?: 'model' | 'reference_image'; size_bytes?: number; storage_key?: string }[] | null;
   status: string;
   client_notified: boolean;
   order_category: OrderCategory;
@@ -258,6 +277,10 @@ export interface Order {
   needs_3d_modelling: boolean;
   dimensions?: string | null;
   type_of_delivery: DeliveryType;
+  model_link?: string | null;
+  model_links?: string[];
+  needed_by_date?: string | null;
+  referral_source?: ReferralSource | null;
   delivery_embalaje?: number | null;
   delivery_precio_envio?: number | null;
   filament_id?: string | null;
@@ -598,6 +621,7 @@ export interface ReportsOverview {
   series: ReportsSeriesPoint[];
   by_category: ReportsCategoryBreakdown[];
   by_status: ReportsStatusBreakdown[];
+  referral_sources?: { source: string; label: string; orders: number; share_pct: number }[];
   production: ReportsProduction;
   financial: FinancialReport;
   top_customers: ReportsTopCustomer[];
@@ -718,6 +742,30 @@ export async function createPublicOrder(
     throw await errorFromResponse(res, 'No se pudo crear el pedido');
   }
   return res.json();
+}
+
+export async function createPublicOrderWithAttachments(
+  payload: OrderPayload,
+  modelFiles: File[],
+  referenceImages: File[],
+): Promise<Order> {
+  const form = new FormData();
+  form.append('order', JSON.stringify(payload));
+  modelFiles.forEach((file) => form.append('model_files', file));
+  referenceImages.forEach((file) => form.append('reference_images', file));
+  const res = await fetch(`${API_BASE}/public/orders/with-attachments`, {
+    method: 'POST', body: form,
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudo crear el pedido');
+  return res.json();
+}
+
+export async function downloadOrderAttachment(orderId: string, index: number): Promise<Blob> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/attachments/${index}`, {
+    credentials: 'include',
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudo descargar el archivo');
+  return res.blob();
 }
 
 export async function createInternalOrder(
@@ -1292,6 +1340,17 @@ export async function fetchStoreToken(): Promise<{ token: string; url: string }>
   const res = await fetch(`${API_BASE}/store-token`, { credentials: 'include' });
   if (!res.ok) {
     throw await errorFromResponse(res, 'No se pudo cargar el link de tienda');
+  }
+  return res.json();
+}
+
+export async function createStoreToken(): Promise<{ token: string; url: string }> {
+  const res = await fetch(`${API_BASE}/store-token`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    throw await errorFromResponse(res, 'No se pudo crear el enlace del formulario');
   }
   return res.json();
 }

@@ -53,3 +53,4 @@ class PublicOrderCreateFactory(factory.Factory):
     needs_3d_modelling = factory.LazyAttribute(lambda o: o.work_type == "diseno_3d")
     dimensions = None
     type_of_delivery = "Presencial acordado"
+    referral_source = "instagram"

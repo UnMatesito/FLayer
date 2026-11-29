@@ -210,3 +210,261 @@ Reviewer rejected R18/R19: no automated test for delivery-cost button visibility
 | Other traceability rows | ✅ All unchanged, all R<n> mapped to real tests |
 | Specs edited by implementer? | No |
 | All R8-R24 tasks checked in `tasks.md`? | Yes |
+
+---
+
+# Revision 2026-11-23 — print references and intake insights (R25–R41)
+
+Human approved the revision. Implementation is ready for independent review.
+
+## Files modified
+
+- `src/alembic/versions/027_order_intake_references.py`, `backend/models/order.py`:
+  nullable intake columns and compatible delivery/referral checks.
+- `backend/schemas/order.py`, `backend/api/orders.py`,
+  `backend/services/order_attachment_service.py`: validation, shared JSON and
+  multipart create paths, streamed private file storage, cleanup, owner-only
+  attachment downloads.
+- `backend/services/reports_service.py`, `backend/schemas/reports.py`,
+  `backend/api/reports.py`: tenant/date scoped referral counts and shares.
+- `frontend/src/app/api.ts`, `frontend/src/components/OrderForm.tsx`,
+  `frontend/src/components/InternalOrderForm.tsx`,
+  `frontend/src/app/dashboard/orders/[id]/page.tsx`,
+  `frontend/src/app/dashboard/reports/page.tsx`: intake controls, order detail
+  references, and referral report.
+- `src/pyproject.toml`, `src/poetry.lock`: Pillow for image decoding.
+- `docs/data_model.md`: R25–R41 order columns, referral codes, and attachment metadata.
+- Integration and frontend tests in the matching `src/tests` and
+  `src/frontend/tests` paths.
+
+## Traceability R<n> → test
+
+| Requirement | Evidence |
+|---|---|
+| R25 | `OrderForm.test.tsx`: optional print references submitted; product hides link |
+| R26 | `OrderForm.test.tsx`: multipart file selection; `test_private_upload_and_authenticated_download` |
+| R27 | `test_print_order_without_any_reference_is_allowed` |
+| R28 | `test_private_upload_and_authenticated_download`; detail tests show model link and private image preview |
+| R29 | `test_invalid_public_fields[model_link]` |
+| R30 | `test_failed_upload_leaves_no_order_or_file`, `test_file_count_and_size_limits`, `test_unsupported_attachment_rejected_without_order_or_file`, `test_combined_attachment_cap_cleans_staged_files`, `test_image_pixel_cap_rejects_before_decode`, `test_create_failure_removes_staged_file` |
+| R31 | `OrderForm.test.tsx`: delivery choices test includes pickup |
+| R32 | `test_optional_print_references_and_pickup_date`; detail test shows pickup |
+| R33 | `test_optional_print_references_and_pickup_date` rejects delivery cost; detail test hides action |
+| R34 | `OrderForm.test.tsx`: optional print references, pickup, date and referral test |
+| R35 | `test_optional_print_references_and_pickup_date`; detail test shows date |
+| R36 | `test_invalid_public_fields[needed_by_date]` |
+| R37 | `OrderForm.test.tsx`: exactly seven approved referral choices |
+| R38 | `test_public_referral_required_but_internal_optional`; `OrderForm.test.tsx`: required answer |
+| R39 | `test_optional_print_references_and_pickup_date`; detail test shows referral label |
+| R40 | `test_referral_breakdown_counts_range_and_tenant`; report page counts/shares test |
+| R41 | `test_referral_breakdown_counts_range_and_tenant`; `TestReportsValidation` reversed range |
+
+## Verification
+
+- [x] Targeted backend order/report tests: 86 passed before the final cleanup test; 12/12 attachment and intake tests passed after it.
+- [x] Full backend `poetry run pytest tests/ -q --cov=backend --cov-report=term-missing`: 374 passed, 91% total coverage after review fixes. Changed files: order API 86%, order schema 97%, attachment service 82%, reports service 99%.
+- [x] Affected frontend suites: 49 passed after the final form tests; the new private-image preview case passed in the 19-test order-detail suite.
+- [x] Full frontend suite: 146 passed, one existing unrelated `tests/app/page.test.tsx` R20 homepage hero assertion failure. A form test initially hit the 5s timeout under full-suite load; the test was shortened, and the next full run had no form failure.
+- [x] `pnpm build` and `pnpm exec tsc --noEmit` passed.
+- [x] Ruff on all changed backend files passed. Repository-wide Ruff still reports seven existing `E712` findings in untouched `api/products.py` and `api/stock.py`.
+- [x] Alembic `upgrade head --sql` generated the complete PostgreSQL migration chain through revision 027.
+- [ ] Live fresh/upgrade migration execution on a separate database: creation of an isolated migration-check database was interrupted by the approval flow. The existing test database was used for integration tests and not modified for migration checks.
+
+## Manual verification
+
+- [x] Public JSON and multipart intake, private file download, and referral overview exercised with the real FastAPI routes against the PostgreSQL test database via integration tests.
+- [ ] Browser form submission and Mailpit inbox inspection remain pending; browser automation is unavailable in this environment.
+
+### Review status
+
+The first independent review rejected incomplete R30 file-limit coverage and
+unbounded decoded image dimensions. Added tests for unsupported extension and
+content type, combined byte cap, and the 20-million-pixel pre-decode cap. All
+16 intake-reference tests and 374 backend tests pass.
+
+## Reviewer verdict — R25–R41 re-review
+
+APPROVED — no remaining recommended changes; this revision's review doc was
+removed after re-review (2026-11-23). The earlier R8–R24 review record remains.
+Independent verification: 374 backend tests passed with 91% overall coverage
+and 82% attachment-service coverage. R30 tests confirm unsupported file types,
+combined byte cap, cleanup, and pixel rejection before decode. The affected
+frontend suites passed in the first review (50 tests); the re-review changed
+only backend upload validation and backend tests. Live fresh migration and
+browser/Mailpit checks remain documented verification limits above.
+
+---
+
+# Revision 2026-11-23 — fresh form link on every copy (R42–R50)
+
+Human approved the revision. Implementation is ready for independent review.
+
+## Files modified
+
+- `src/alembic/versions/028_multiple_store_tokens.py`,
+  `src/backend/models/store_token.py`, `docs/data_model.md`: multiple token
+  rows per operator, nullable revocation time, active latest-link index,
+  existing-token preservation, and guarded downgrade.
+- `src/backend/services/store_token_service.py`,
+  `src/backend/api/store_token.py`, `src/backend/api/public_store.py`:
+  authenticated new-link creation, latest active lookup, atomic rotation,
+  bounded token-collision retry, and revoked-token rejection.
+- `src/frontend/src/app/api.ts`, `src/frontend/src/components/StoreLink.tsx`:
+  create-then-copy through both controls, disabled pending controls,
+  clipboard/API failure handling, and confirmed revocation.
+- `src/tests/integration/test_store_token.py`,
+  `src/tests/integration/test_store_token_migration.py`,
+  `src/frontend/tests/components/StoreLink.test.tsx`: backend/API, isolated
+  migration, and UI acceptance tests.
+
+## Traceability R<n> → test
+
+| Requirement | Evidence |
+|---|---|
+| R42 | `test_each_creation_returns_a_fresh_link_and_preserves_previous_intake`; `StoreLink.test.tsx` copies through button and icon |
+| R43 | `test_each_creation_returns_a_fresh_link_and_preserves_previous_intake` loads products and submits orders through both links; migration test preserves old token |
+| R44 | `StoreLink.test.tsx` clipboard failure keeps and selects the new URL without success message |
+| R45 | `StoreLink.test.tsx` API failure preserves prior URL and clipboard |
+| R46 | `test_creation_requires_auth_and_is_tenant_scoped` |
+| R47 | `test_concurrent_store_token_requests[concurrent-creation]` verifies distinct committed links through public intake; unique token constraint; `test_token_collision_rolls_back_and_retries_with_a_new_value` |
+| R48 | `test_concurrent_store_token_requests[overlapping-rotations]` and `[creation-before-rotation]` verify earlier links return 404; `test_latest_active_link_and_rotation`, `test_revoked_link_rejected_by_both_order_routes`, `test_rotation_failure_rolls_back_prior_link_revocation` |
+| R49 | `test_latest_active_link_and_rotation`, `test_latest_link_uses_id_to_break_equal_timestamp_ties` |
+| R50 | `StoreLink.test.tsx` cancellation, confirmation, successful and failed rotation |
+
+## Verification
+
+- [x] Red-to-green: the new backend route tests failed with 405 before the
+  implementation; the new UI tests failed before `StoreLink` changed.
+- [x] Full backend `poetry run pytest tests/ -q --cov=backend --cov-report=term`:
+  383 passed, 91% overall coverage. Token route 100%, token service 80%,
+  public token resolver 100%.
+- [x] Full frontend `pnpm test -- --run`: 153 passed; only the previously
+  documented homepage hero assertion in `tests/app/page.test.tsx` failed.
+  All six new `StoreLink` tests passed.
+- [x] `pnpm build` and `pnpm exec tsc --noEmit` passed. Changed-file Ruff and
+  `git diff --check` passed.
+- [x] Alembic offline SQL generated through revision 028. A live migration
+  test in a rollback-only isolated schema on the test PostgreSQL database
+  preserved an existing token, allowed a second token for the same operator,
+  rejected an unsafe downgrade, and downgraded after the extra token was
+  removed. The shared public schema was not changed by this migration test.
+
+## Manual verification
+
+- [x] Authenticated link creation, old-link public product/order intake,
+  latest active lookup, revocation, and rejected revoked links exercised with
+  real FastAPI routes against the test PostgreSQL database.
+- [ ] Browser clipboard interaction remains unverified manually; Vitest covers
+  clipboard success, failure, and pending states.
+
+### Review status
+
+Independent review rejected on 2026-11-29. The PostgreSQL overlap check
+confirmed the R48 revocation race. R47 also needs a concurrent database test
+that verifies both links remain usable. See `progress/review_create_order.md`.
+
+### R47 and R48 corrections
+
+- Creation and rotation lock the operator row before changing tokens. The
+  lock lasts through the write transaction, including the revocation and
+  replacement insert during rotation. A waiting rotation takes its revocation
+  snapshot after the preceding token write commits. A retry acquires the lock
+  again after rolling back.
+- The integration test uses authenticated API requests with separate
+  PostgreSQL transactions. It holds the first transaction open and observes
+  when the second transaction is blocked by the first or has finished.
+  Both successful concurrent creations resolve through the public product
+  endpoint. A rotation invalidates the earlier link in both overlapping
+  rotation and creation-before-rotation cases. Another operator can create
+  and keep an active link while the first operator's transaction is open.
+- Both R48 cases returned 200 instead of 404 for the earlier link before the
+  fix. After the fix, all 385 backend tests passed at 91% overall coverage.
+  Token service coverage was 82%. All six StoreLink tests passed, and Ruff
+  passed on the changed Python files.
+
+## Reviewer verdict — R42–R50 independent re-review
+
+**APPROVED** (2026-11-29). The per-operator transaction lock covers creation
+and rotation. The PostgreSQL regression tests verify both concurrently created
+links remain usable after commit, both overlapping rotation cases revoke the
+earlier link, and another operator's link work can proceed independently.
+All nine requirements have passing automated traceability checks, and all
+seven revision tasks are checked.
+
+Independent verification passed all 385 backend tests at 91% overall coverage.
+The token service reached 82%, and the token API, model, and public resolver
+reached 100%. All six StoreLink tests passed. Manual browser clipboard
+verification remains open.
+
+## Upload fixes — R26 and R30
+
+- The Next.js proxy allows 202 MiB per request, with room for multipart
+  overhead above the existing 200 MiB combined attachment limit. The form
+  and API continue to enforce ten files, 10 MiB per image, and 200 MiB
+  combined.
+- The public form appends selections for both file fields and supports
+  removing individual files before submission.
+- The R26 OrderForm test failed against the previous form and passes with
+  successive batches and individual removals. All 16 OrderForm tests and
+  TypeScript passed. A temporary Next.js rewrite between loopback servers
+  forwarded 13,631,861 multipart bytes with the original SHA-256 digest.
+
+## Multiple print model links — R51–R56
+
+Migration 029 replaces the scalar column with an ordered text array.
+Requests retain legacy scalar compatibility, and responses derive the scalar
+from the first URL. Both print forms share the link fields, and order detail
+renders the saved links in order.
+
+| Requirement | Verification |
+| --- | --- |
+| R51 | Public and internal form tests add and remove fields while preserving neighboring values. |
+| R52 | API tests create and read ordered links through public JSON, public multipart, and internal JSON. Form tests assert the submitted lists. |
+| R53 | Invalid multipart items return indexed errors and leave no order or stored attachment. |
+| R54 | Product intake rejects non-empty link arrays. The form tests verify that products hide the fields. |
+| R55 | PostgreSQL migration test covers old and empty rows, the default, and both guarded and lossless downgrade. API tests cover scalar compatibility and an authoritative empty array. |
+| R56 | Order detail test checks both link targets in saved order. |
+
+The PostgreSQL backend suite, focused frontend tests, Ruff, and the production
+build passed. The migrated-column and new multi-link checks ran against test
+PostgreSQL. No manual browser run was performed for this revision.
+
+## Reviewer verdict — R51–R56
+
+**APPROVED** (2026-11-29). All six requirements map to passing tests, and
+all four revision tasks are checked. Independent verification passed 400
+backend tests and 38 focused frontend tests. Backend coverage was 91%
+overall, with 88% for the orders API, 97% for its schema, and 100% for its
+model.
+
+## Revision 2026-11-29 — two-hour order form links (R57–R59)
+
+The token service and public resolver share one validity query using the
+original issuance timestamp. The dashboard issues a new link when all of
+its links have expired. The sharing panel explains the lifetime. The existing
+timestamp and index support expiry without a migration or scheduled job.
+
+| Requirement | Verification |
+| --- | --- |
+| R57 | `test_existing_link_expires_on_all_public_routes` checks existing rows one microsecond before, exactly at and one microsecond after the cutoff across all three public routes. It verifies rejected requests create no order or attachment. |
+| R58 | `test_dashboard_replaces_expired_form_link` checks that an expired link is replaced with a usable link and the next dashboard request reuses it. |
+| R59 | The StoreLink expiry notice test verifies the Spanish notice with the sharing control visible. |
+
+Verified against local test PostgreSQL. The full backend suite passed 404 tests
+with 91% coverage, including 100% for the public resolver and 83% for the token
+service. All seven StoreLink tests passed, including both copy controls and
+explicit rotation. TypeScript, Ruff and `git diff --check` passed. Live browser
+verification remains open.
+
+## Reviewer verdict — R57–R59
+
+**APPROVED** (2026-11-29). Both revision tasks are checked and all three
+requirements map to passing tests. Independent verification passed 404
+PostgreSQL-backed tests and all seven StoreLink tests. Coverage was 91%
+overall, 83% for the token service, and 100% for the public resolver and
+token API. The tests cover all three public routes at the exact expiry
+boundary, expired dashboard link replacement, copying, and manual rotation.
+
+## Final manual verification
+
+- [x] Human confirmed the live browser check for the order flow.

@@ -1,12 +1,17 @@
 'use client';
 
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   Alert, Button, Chip, IconButton, InputAdornment, TextField,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import RemoveIcon from '@mui/icons-material/Remove';
 import DeleteIcon from '@mui/icons-material/Delete';
 import type { Product, LineItem } from '@/app/api';
+
+const gridColumns = ['grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4'];
 
 interface Props {
   products: Product[];
@@ -25,20 +30,43 @@ export default function ProductSelector({
   onUpdateQuantity,
   onRemove,
 }: Props) {
-  if (products.length === 0) {
-    return <Alert severity="info">No hay productos activos.</Alert>;
-  }
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(1);
+  const [firstProductIndex, setFirstProductIndex] = useState(0);
+
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+
+    const updateColumns = () => {
+      const width = grid.clientWidth;
+      setColumns(1 + [400, 570, 760].filter((breakpoint) => width >= breakpoint).length);
+    };
+
+    updateColumns();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateColumns);
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, []);
+
+  const activeProducts = products.filter((product) => product.is_active);
+  const pageSize = columns * 2;
+  const pageCount = Math.ceil(activeProducts.length / pageSize);
+  const page = Math.min(Math.floor(firstProductIndex / pageSize), Math.max(0, pageCount - 1));
+  const pageStart = page * pageSize;
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
-      {products.filter((p) => p.is_active).map((product) => {
+    <div ref={gridRef} className={`grid min-w-0 gap-2 ${gridColumns[columns - 1]}`}>
+      {pageCount === 0 && <Alert severity="info" className="col-span-full">No hay productos activos.</Alert>}
+      {activeProducts.slice(pageStart, pageStart + pageSize).map((product) => {
         const inCart = selectedIds.has(product.id);
         const cartItem = lineItems.find((item) => item.product_id === product.id);
         const outOfStock = product.stock_quantity < 1;
         return (
           <div
             key={product.id}
-            className={`rounded-md border bg-snow ${
+            className={`min-w-0 rounded-md border bg-snow ${
               inCart ? 'border-2 border-primary' : 'border-line'
             } ${outOfStock ? 'opacity-50' : ''}`}
           >
@@ -51,7 +79,7 @@ export default function ProductSelector({
               <h3 className="truncate text-sm font-semibold">
                 {product.name}
               </h3>
-              <div className="mt-0.5 flex items-center gap-1">
+              <div className="mt-0.5 flex flex-wrap items-center gap-1">
                 <span className="text-[1.25rem] font-bold text-primary">
                   ${Number(product.price).toFixed(2)}
                 </span>
@@ -66,7 +94,7 @@ export default function ProductSelector({
                   Sin stock
                 </Button>
               ) : inCart && cartItem ? (
-                <div className="mt-1 flex items-center gap-1">
+                <div className="mt-1 flex flex-wrap items-center gap-1">
                   <IconButton
                     size="small"
                     onClick={() => onUpdateQuantity(product.id, cartItem.quantity - 1, product.stock_quantity)}
@@ -113,6 +141,27 @@ export default function ProductSelector({
           </div>
         );
       })}
+      {pageCount > 1 && (
+        <nav aria-label="Paginación de productos" className="col-span-full flex items-center justify-center gap-1">
+          <IconButton
+            type="button"
+            aria-label="Página anterior de productos"
+            disabled={page === 0}
+            onClick={() => setFirstProductIndex(pageStart - pageSize)}
+          >
+            <ChevronLeftIcon />
+          </IconButton>
+          <span aria-live="polite" className="text-sm tabular-nums text-slate">Página {page + 1} de {pageCount}</span>
+          <IconButton
+            type="button"
+            aria-label="Página siguiente de productos"
+            disabled={page === pageCount - 1}
+            onClick={() => setFirstProductIndex(pageStart + pageSize)}
+          >
+            <ChevronRightIcon />
+          </IconButton>
+        </nav>
+      )}
     </div>
   );
 }

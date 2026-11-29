@@ -19,6 +19,7 @@ from backend.models.filament import Filament
 from backend.models.order import Order
 from backend.models.order_status import OrderStatuses
 from backend.models.order_status_history import OrderStatusHistory
+from backend.schemas.order import REFERRAL_LABELS
 from backend.models.product import FixedProduct
 from backend.models.stock_movement import StockMovement
 from backend.services.budget_service import (
@@ -550,6 +551,33 @@ class ReportsService:
             if status in status_rows
         ]
 
+        referral_stmt = (
+            select(Order.referral_source, func.count(Order.id))
+            .where(
+                Order.user_id == user_id,
+                Order.created_at >= start,
+                Order.created_at < end,
+            )
+            .group_by(Order.referral_source)
+        )
+        referral_counts = dict((await db.execute(referral_stmt)).all())
+        referral_total = sum(referral_counts.values())
+        referral_sources = [
+            {
+                "source": source,
+                "label": label,
+                "orders": int(referral_counts.get(source, 0)),
+                "share_pct": round(referral_counts.get(source, 0) / referral_total * 100, 1)
+                if referral_total else 0.0,
+            }
+            for source, label in [*REFERRAL_LABELS.items(), ("missing", "Sin dato")]
+        ]
+        referral_sources[-1]["orders"] = int(referral_counts.get(None, 0))
+        referral_sources[-1]["share_pct"] = (
+            round(referral_counts.get(None, 0) / referral_total * 100, 1)
+            if referral_total else 0.0
+        )
+
         delivered_orders, average_cycle_days = await self._delivered_stats(
             db, user_id, start, end
         )
@@ -690,6 +718,7 @@ class ReportsService:
             "series": series,
             "by_category": by_category,
             "by_status": by_status,
+            "referral_sources": referral_sources,
             "production": {
                 "delivered_orders": delivered_orders,
                 "average_cycle_days": average_cycle_days,

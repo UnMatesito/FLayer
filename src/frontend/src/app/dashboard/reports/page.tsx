@@ -270,6 +270,17 @@ function ReportBody({ overview }: { overview: ReportsOverview }) {
         <KpiCell label="Cancelados" value={String(kpis.cancelled_orders)} />
       </div>
 
+      <section aria-label="Dónde nos conocieron" className="card rounded-md border border-line bg-snow p-4">
+        <h2 className="mb-2 text-[0.95rem] font-semibold">Dónde nos conocieron</h2>
+        {(overview.referral_sources ?? []).map((source) => (
+          <div key={source.source} className="grid grid-cols-[minmax(8rem,1fr)_auto_auto] items-center gap-3 border-b border-line py-1.5 text-[0.85rem] last:border-b-0">
+            <span>{source.label}</span>
+            <span className="font-mono tabular-nums">{source.orders} pedidos</span>
+            <span className="w-14 text-right font-mono tabular-nums text-slate">{source.share_pct.toFixed(1)}%</span>
+          </div>
+        ))}
+      </section>
+
       <RevenueChart
         series={series}
         granularity={range.granularity}

@@ -22,6 +22,7 @@ from backend.schemas.reports import (
     ReportRange,
     ReportsOverviewResponse,
     ReportSeriesPoint,
+    ReferralBreakdown,
     StatusBreakdown,
     TopCustomer,
     TopProduct,
@@ -60,6 +61,7 @@ async def get_reports_overview(
         series=[ReportSeriesPoint(**point) for point in data["series"]],
         by_category=[CategoryBreakdown(**item) for item in data["by_category"]],
         by_status=[StatusBreakdown(**item) for item in data["by_status"]],
+        referral_sources=[ReferralBreakdown(**item) for item in data["referral_sources"]],
         production=ProductionReport(**data["production"]),
         financial=FinancialReport(
             current=FinancialWindow(**financial["current"]),

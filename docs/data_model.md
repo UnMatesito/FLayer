@@ -47,7 +47,8 @@ Intake fields owned by `create_order` (R8–R24, 2026-09-09):
 - `dimensions TEXT NULL` — free-text, helper reference
   `largo x ancho x alto en mm (De la pieza mas grande)`
 - `type_of_delivery TEXT NOT NULL DEFAULT 'Presencial acordado'` —
-  `Presencial acordado` | `Delivery` (CHECK `ck_orders_delivery_type_valid`)
+  `Presencial acordado` | `Delivery` | `Lo paso a buscar`
+  (CHECK `ck_orders_delivery_type_valid`)
 - `delivery_embalaje DECIMAL(12,2) NULL` — CHECK >= 0
   (`ck_orders_delivery_embalaje_non_negative`)
 - `delivery_precio_envio DECIMAL(12,2) NULL` — CHECK >= 0
@@ -61,6 +62,22 @@ only for `type_of_delivery = 'Delivery'` (operator endpoint
 with `order_category='print'`, `type_of_delivery='Presencial acordado'`, and
 booleans derived from `work_type` (`impresion_3d` → printing, `diseno_3d` →
 modelling).
+
+The approved R25–R41 revision adds `model_link TEXT NULL` (absolute HTTP(S)
+link for print orders), `needed_by_date DATE NULL`, and
+`referral_source VARCHAR(30) NULL`. The referral check accepts
+`instagram`, `facebook`, `google`, `recommendation`, `walk_in`, `other`, and
+`unknown`; null remains valid for historical and internal orders. New public
+orders require one of those codes. New private attachment metadata remains in
+the existing `orders.files` JSON field as kind, original filename, byte size,
+and random storage key. Earlier URL-only entries remain readable. Migration
+`027` adds these nullable fields and expands the delivery check without
+rewriting existing order rows.
+
+Migration `029` replaces `model_link` with `model_links TEXT[] NOT NULL DEFAULT '{}'`.
+It preserves existing URLs as singleton arrays and backfills missing URLs with
+empty arrays. The array stores print-model URLs in submission order. The API
+derives its legacy `model_link` field from the first entry.
 
 ## `orders` (payment tracking, `order_payments`)
 
@@ -105,6 +122,20 @@ order currently in `printing` or represent manual, non-order printer work.
 - `created_at` is the backend/default queue order. Drag order memory is frontend-local.
 - A partial unique index on active `order_id` prevents the same order from being
   queued more than once while active.
+
+## `store_tokens` (public order form links, `create_order`)
+
+Each row is one shareable form link. `user_id` identifies the operator whose
+public products and orders the link accesses; multiple rows can belong to the
+same operator. `token` remains globally unique and is never derived from client
+details. `created_at` and `id` order active links for the operator's latest-link
+view. Every link expires two hours after its original `created_at`, including
+links issued before expiry was introduced. Public and authenticated lookups
+require `revoked_at IS NULL` and a creation time newer than the two-hour cutoff.
+Explicit rotation marks one operator's previous rows revoked and inserts a
+fresh active row in the same transaction. A partial
+`(user_id, created_at DESC, id DESC)` index supports the active latest-link
+lookup.
 
 ## Critical Query: Stock Deduction (Atomic Transaction)
 

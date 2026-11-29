@@ -627,3 +627,36 @@ hero assertion failure. The production frontend build passed.
 **Summary:** Committed the R29–R30 spec, shared payment indicator, affected
 frontend tests, and implementation record as one logical group. The earlier
 independent review approved the revision.
+
+## 2026-11-23 — create_order intake references and insights
+
+**Transition:** `spec_ready` → `in_progress` after human approval → `done`
+after independent re-review.
+
+**Summary:** Added optional model links, model files and reference images for
+print orders; pickup and needed-by date; and a referral question with tenant
+scoped statistics in Reportes. Upload validation now rejects unsupported
+types, excessive total size and excessive decoded image dimensions, with
+cleanup on failure. The backend suite passed 374 tests (91% coverage); the
+frontend passed 146 tests with the previously documented homepage assertion
+failure. Build and TypeScript passed. Live fresh migration and browser/Mailpit
+checks remain unverified and are recorded in `progress/impl_create_order.md`.
+
+## 2026-11-29 — create_order completion
+
+**Transition:** `in_progress` → `done` after independent approval and human
+confirmation of live browser verification.
+
+**Summary:** Completed fresh expiring order links, multi-link model references,
+bounded uploads with a 202 MiB Next proxy limit, responsive attachment grids,
+invalid-link warnings, and paginated product cards in both order forms.
+Backend, frontend, migration, build, and focused concurrency checks are
+recorded in `progress/impl_create_order.md`.
+
+## 2026-11-29 — order_retention spec
+
+**Transition:** `pending` → `spec_ready`.
+
+**Summary:** Drafted a daily cleanup spec for closed or cancelled orders after
+five calendar months, preserving report inputs and safely removing managed
+attachments. Awaiting human approval in `specs/order_retention/`.

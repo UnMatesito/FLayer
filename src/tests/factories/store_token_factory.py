@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 import factory
 
@@ -13,8 +13,8 @@ class StoreTokenFactory(factory.Factory):
     id = factory.LazyFunction(uuid.uuid4)
     user_id = uuid.UUID("00000000-0000-0000-0000-000000000001")
     token = factory.LazyFunction(lambda: uuid.uuid4().hex)
-    created_at = factory.LazyFunction(datetime.now)
-    updated_at = factory.LazyFunction(datetime.now)
+    created_at = factory.LazyFunction(lambda: datetime.now(timezone.utc))
+    updated_at = factory.LazyFunction(lambda: datetime.now(timezone.utc))
 
     @classmethod
     def create(cls, session=None, **kwargs):

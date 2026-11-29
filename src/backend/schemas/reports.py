@@ -37,6 +37,13 @@ class StatusBreakdown(BaseModel):
     revenue: float
 
 
+class ReferralBreakdown(BaseModel):
+    source: str
+    label: str
+    orders: int
+    share_pct: float
+
+
 class ProductionReport(BaseModel):
     delivered_orders: int
     average_cycle_days: float
@@ -106,6 +113,7 @@ class ReportsOverviewResponse(BaseModel):
     series: list[ReportSeriesPoint]
     by_category: list[CategoryBreakdown]
     by_status: list[StatusBreakdown]
+    referral_sources: list[ReferralBreakdown]
     production: ProductionReport
     financial: FinancialReport
     top_customers: list[TopCustomer]
