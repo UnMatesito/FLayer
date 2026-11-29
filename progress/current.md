@@ -10,6 +10,11 @@ browser check. See `progress/impl_create_order.md`.
 The public form warns customers when a link is invalid and asks them to
 request a new one. All 21 order form tests and TypeScript passed.
 
+Order attachments now write to `src/uploads/order_attachments`. The static
+`/uploads` mount blocks that subdirectory, and downloads remain authenticated.
+Legacy files move into the new folder when accessed. Five existing local
+attachments were moved. The 59 order integration tests passed.
+
 Both order forms page the shared product cards in up to four columns and two
 rows, based on available width. Arrow navigation preserves selected items.
 All 22 focused picker and form tests and TypeScript passed.

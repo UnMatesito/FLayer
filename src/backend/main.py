@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
 from backend.api.auth import router as auth_router
@@ -25,6 +25,11 @@ class UploadStaticFiles(StaticFiles):
     scripts when opened directly (`sandbox`), must not be sniffed into another
     type (`nosniff`) and must not be readable cross-origin (`CORP`).
     """
+
+    async def get_response(self, path: str, scope):
+        if path == "order_attachments" or path.startswith("order_attachments/"):
+            raise HTTPException(status_code=404)
+        return await super().get_response(path, scope)
 
     def file_response(self, *args, **kwargs):
         response = super().file_response(*args, **kwargs)

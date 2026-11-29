@@ -14,7 +14,8 @@ MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
 MAX_TOTAL_BYTES = 200 * 1024 * 1024
 CHUNK_BYTES = 1024 * 1024
-PRIVATE_ROOT = Path("private_uploads/order_attachments")
+PRIVATE_ROOT = Path("uploads/order_attachments")
+LEGACY_PRIVATE_ROOT = Path("private_uploads/order_attachments")
 MODEL_TYPES = {
     ".stl": {"application/octet-stream", "application/sla", "model/stl"},
     ".3mf": {"application/octet-stream", "model/3mf", "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"},
@@ -63,7 +64,18 @@ class OrderAttachmentService:
             return None
         root = PRIVATE_ROOT.resolve()
         path = (root / key).resolve()
-        return path if path.parent == root else None
+        if path.parent != root:
+            return None
+        if path.exists():
+            return path
+
+        legacy_root = LEGACY_PRIVATE_ROOT.resolve()
+        legacy_path = (legacy_root / key).resolve()
+        if legacy_path.parent == legacy_root and legacy_path.exists():
+            root.mkdir(parents=True, exist_ok=True)
+            legacy_path.replace(path)
+            return path
+        return path
 
     def delete(self, entries: list[dict]) -> None:
         for entry in entries:

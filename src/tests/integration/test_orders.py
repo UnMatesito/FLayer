@@ -299,6 +299,26 @@ class TestCreateOrderInternalRevision:
 
 
 class TestIntakeReferences:
+    def test_order_attachment_directory_is_not_publicly_served(self, client):
+        response = client.get("/uploads/order_attachments/private.obj")
+        assert response.status_code == 404
+
+    def test_legacy_attachment_moves_to_uploads_folder_on_access(self, tmp_path, monkeypatch):
+        new_root = tmp_path / "uploads" / "order_attachments"
+        legacy_root = tmp_path / "private_uploads" / "order_attachments"
+        legacy_root.mkdir(parents=True)
+        key = "a" * 32 + ".obj"
+        legacy_file = legacy_root / key
+        legacy_file.write_bytes(b"v 0 0 0\n")
+        monkeypatch.setattr(order_attachment_service, "PRIVATE_ROOT", new_root)
+        monkeypatch.setattr(order_attachment_service, "LEGACY_PRIVATE_ROOT", legacy_root)
+
+        path = order_attachment_service.attachment_service.safe_path(key)
+
+        assert path == new_root / key
+        assert path.read_bytes() == b"v 0 0 0\n"
+        assert not legacy_file.exists()
+
     def test_print_order_without_any_reference_is_allowed(self, client, store_token):
         payload = PublicOrderCreateFactory.build(token=store_token, files=None).model_dump(mode="json")
         created = client.post("/api/public/orders", json=payload)

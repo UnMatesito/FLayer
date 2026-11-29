@@ -660,3 +660,13 @@ recorded in `progress/impl_create_order.md`.
 **Summary:** Drafted a daily cleanup spec for closed or cancelled orders after
 five calendar months, preserving report inputs and safely removing managed
 attachments. Awaiting human approval in `specs/order_retention/`.
+
+## 2026-11-29 — create_order attachment storage path
+
+**Transition:** Order attachments moved to the dedicated `uploads/order_attachments`
+directory while keeping public static access blocked.
+
+**Summary:** New files use the shared uploads folder under a private
+subdirectory. Authenticated downloads are unchanged, and legacy files move
+into the new folder on access. Five existing local files were migrated.
+All 59 order integration tests passed.
