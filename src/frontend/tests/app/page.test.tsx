@@ -27,8 +27,8 @@ describe('HomePage', () => {
     expect(nozzle).not.toBeNull();
 
     // the line: a solid bar with a rounded right end, in the brand color
-    const line = container.querySelector('div[aria-hidden] > div.rounded-r-full') as HTMLElement;
+    const line = container.querySelector('section > div[aria-hidden].rounded-r-full') as HTMLElement;
     expect(line).not.toBeNull();
-    expect(line.style.backgroundColor).toBeTruthy();
+    expect(line.classList.contains('bg-[var(--color-primary)]')).toBe(true);
   });
 });

@@ -685,3 +685,10 @@ payment terms, and order detail controls for editing and downloading.
 
 **Summary:** Clarified the dashboard budget breakdown label to identify
 extra costs as supplies (`Costos extra (Insumos)`).
+
+## 2026-12-07 — homepage print mark test
+
+**Transition:** Test maintenance.
+
+**Summary:** Matched the homepage test to the bar's current markup and brand
+color class. Both focused homepage tests passed.
