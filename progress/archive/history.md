@@ -678,3 +678,10 @@ All 59 order integration tests passed.
 **Summary:** Added authenticated PDF export for product and print quotes,
 print receipt costing and shipping, budget and additional notes, centered
 payment terms, and order detail controls for editing and downloading.
+
+## 2026-12-07 — budget cost label
+
+**Transition:** Follow-up to the completed budget workflow.
+
+**Summary:** Clarified the dashboard budget breakdown label to identify
+extra costs as supplies (`Costos extra (Insumos)`).

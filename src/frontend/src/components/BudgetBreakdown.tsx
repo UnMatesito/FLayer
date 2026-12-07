@@ -99,7 +99,7 @@ export default function BudgetBreakdown({ budget }: Props) {
             </TableCell>
           </TableRow>
           <TableRow>
-            <TableCell sx={{ fontWeight: 600 }}>Costos extra</TableCell>
+            <TableCell sx={{ fontWeight: 600 }}>Costos extra (Insumos)</TableCell>
             <TableCell align="right">{sym}{budget.extra_costs.toFixed(2)}</TableCell>
           </TableRow>
           <TableRow>
