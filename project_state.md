@@ -1,8 +1,8 @@
 # Project State
 
-**Current feature:** `create_order` — complete.
-**Status:** 16 features done, 1 cancelled, 2 spec ready, 1 pending.
-**Next:** `order_retention` and `export_final_budget` await human spec approval.
+**Latest completed feature:** `export_final_budget`.
+**Status:** 17 features done, 1 cancelled, 1 spec ready, 1 pending.
+**Next:** `order_retention` is ready for spec approval.
 
 ## Architecture
 
@@ -33,8 +33,7 @@ FastAPI + Next.js 16 + PostgreSQL (Docker) + MUI v7. SDD workflow (spec → code
 
 ## Blockers
 
-PDF export requires human spec approval.
 
 ## Next
 
-Proceed with an approved spec when ready.
+Review the `order_retention` spec when ready.

@@ -16,7 +16,9 @@ from backend.models.order import Order
 from backend.models.order_status import OrderStatus, OrderStatuses
 from backend.models.order_status_history import OrderStatusHistory
 from backend.models.user import User
-from backend.schemas.order import OrderDetailResponse, OrderResponse
+from backend.schemas.order import (
+    OrderDetailResponse, OrderResponse, PaymentAgreementUpdate, QuoteNotesUpdate,
+)
 from backend.schemas.order_payment import OrderPaymentResponse, OrderPaymentUpdate
 from backend.schemas.order_status import (
     OrderStatusHistoryEntry,
@@ -76,6 +78,47 @@ async def get_order_detail(
     )
 
 
+async def _update_customer_text(
+    order_id: UUID, current_user: User, db: AsyncSession, field: str, value: str | None
+) -> OrderDetailResponse:
+    order = await get_owned_order(db, order_id, current_user.id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if field == "quote_notes" and order.order_category != "print":
+        raise HTTPException(status_code=409, detail="Additional notes are only available for print orders")
+    setattr(order, field, value)
+    await db.commit()
+    await db.refresh(order)
+    customer = (await db.execute(select(Customer).where(Customer.id == order.customer_id))).scalar_one_or_none()
+    order.customer_name = customer.name if customer else ""
+    payment = await get_order_payment_summary(db, order, current_user.currency)
+    return OrderDetailResponse(
+        **OrderResponse.model_validate(order).model_dump(),
+        customer_email=customer.email if customer else "",
+        **payment.to_response().model_dump(),
+    )
+
+
+@router.patch("/api/orders/{order_id}/quote-notes", response_model=OrderDetailResponse)
+async def update_quote_notes(
+    order_id: UUID,
+    body: QuoteNotesUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> OrderDetailResponse:
+    return await _update_customer_text(order_id, current_user, db, "quote_notes", body.quote_notes)
+
+
+@router.patch("/api/orders/{order_id}/payment-agreement", response_model=OrderDetailResponse)
+async def update_payment_agreement(
+    order_id: UUID,
+    body: PaymentAgreementUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> OrderDetailResponse:
+    return await _update_customer_text(
+        order_id, current_user, db, "payment_agreement", body.payment_agreement
+    )
 @router.patch(
     "/api/orders/{order_id}/payment",
     response_model=OrderPaymentResponse,

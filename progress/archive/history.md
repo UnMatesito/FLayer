@@ -670,3 +670,11 @@ directory while keeping public static access blocked.
 subdirectory. Authenticated downloads are unchanged, and legacy files move
 into the new folder on access. Five existing local files were migrated.
 All 59 order integration tests passed.
+
+## 2026-12-07 — export_final_budget completion
+
+**Transition:** `in_progress` → `done` with owner acceptance.
+
+**Summary:** Added authenticated PDF export for product and print quotes,
+print receipt costing and shipping, budget and additional notes, centered
+payment terms, and order detail controls for editing and downloading.

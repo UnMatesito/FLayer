@@ -6,15 +6,17 @@ Reference: `docs/data_model.md`.
 
 | Table | Use in this feature |
 |---|---|
-| `orders` | Tenant + status gate, order data, new nullable `quote_notes`, and recorded payment amount and currency supplied by `order_payments` |
+| `orders` | Tenant + status gate, order data, nullable `quote_notes` and `payment_agreement`, and recorded payment amount/currency supplied by `order_payments` |
 | `budgets` | Latest version (`ORDER BY version DESC LIMIT 1`), `final_price`, `currency`, `version`, `created_at` |
 | `customers` | Customer name, email, and optional **client contact phone** (`customers.phone`) on the PDF (via `orders.customer_id`) |
 | `users` | Business identity (`business_name`, fallback `name`), business email (`email`), optional uploaded logo (`logo_path`), and brand accent (`primary_color`) |
 
 Add a migration and model field for nullable `orders.quote_notes` (TEXT).
+Add nullable `orders.payment_agreement` (TEXT) in the same migration (or a
+follow-up migration if quote notes already shipped).
 Existing orders start with no quote notes. Export reads stored values and
-never writes. The `order_payments` dependency owns the payment percentage
-field and the `closed` status.
+never writes. The `order_payments` dependency owns payment tracking and the
+`closed` status; payment progress is absent from exported PDFs.
 
 ### Editing customer-facing notes
 
@@ -24,32 +26,42 @@ Return `quote_notes: string | null` in the authenticated order detail response.
 order details. The handler loads the order by ID and authenticated owner, trims
 surrounding whitespace, validates a maximum of 2,000 characters after trimming,
 and stores blank or null text as null. Unknown or foreign orders return 404,
-and invalid input on an owned order returns 422. The usual order detail screen
-provides a multiline `Notas para el cliente` input using this response and
-mutation, with save and error feedback. Update the order detail cache from the
-successful response.
+and invalid input on an owned print order returns 422. The print order detail
+screen provides a multiline `Notas adicionales` input using this response and
+mutation, with save and error feedback. Update the detail cache from the
+successful response. Product details omit it.
 
 The customer-facing field keeps published text independent of the operator-only
-`budgets.notes` and `order_notes`. This supports both print and product orders,
-including a product order without a budget.
+`budgets.notes` and `order_notes`. It is print-only: reject writes to an owned
+product order with 409 before mutation; retain any legacy product value in
+storage but hide its editor and omit it from product exports.
+
+### Editing payment agreements
+
+Return `payment_agreement: string | null` from authenticated order details.
+Add tenant-scoped `PATCH /api/orders/{order_id}/payment-agreement`, accepting
+`{"payment_agreement": "..."}` or null. Trim surrounding whitespace, preserve
+interior line breaks, allow at most 1,000 characters after trimming, and store
+blank/null as null. Return 404 for unknown or foreign orders and 422 for an
+invalid value on an owned order, without changing stored data. Add a multiline
+`Condiciones de pago` editor to order details, with save, clear, and error
+feedback. Update the detail cache from the successful response. Each order
+stores its own agreement; the authenticated owner can edit only that order.
 
 ### What “final/exportable” means (per category)
 
 `generate_budget/design.md` described a `budgets.status` column, but the shipped
-`budgets` model has **no** status/sent columns. Approval is expressed by the
-order lifecycle: a non-product order cannot move `quoting → printing` without a
-budget (`api/order_status.py`). The export gate therefore branches on
-`orders.order_category`:
+`budgets` model has **no** status/sent columns. The export gate branches on
+`orders.order_category` and the status selected for each order type:
 
 | `order_category` | Exportable statuses | Requires budget? | Grand total source |
 |---|---|---|---|
-| `product` | `quoting`, `printing`, `ready`, `delivered`, `closed` | No | `Σ(quantity × unit_price)` = `orders.total` |
-| `print` | `printing`, `ready`, `delivered`, `closed` | Yes (latest version) | `budgets.final_price` |
+| `product` | `new` | No | `Σ(quantity × unit_price)` = `orders.total` |
+| `print` | `quoting` | Yes (latest version) | `budgets.final_price` plus recorded delivery |
 
-`new` and `cancelled` are never exportable. A `print` order in `quoting` is not
-exportable because its budget is not final; a `product` order in `quoting` is
-exportable because its total is fixed at creation. These status sets are
-flagged in the open questions for confirmation.
+All other statuses, including `cancelled`, are rejected. A product order
+must contain line items or have a `fixed_product_id` for the single-product
+fallback.
 
 ## Endpoint
 
@@ -138,7 +150,7 @@ from this header (it does **not** reconstruct it), so R11 holds end to end.
 | `401` | Missing/invalid auth (existing `get_current_user`) |
 | `404` | Order does not exist **or** belongs to another tenant |
 | `404` | `print` order is exportable but has no budget (`No budget found for this order`); never for a `product` order |
-| `409` | Status not exportable for the category: `print` in `new`/`quoting`/`cancelled`; `product` in `new`/`cancelled` |
+| `409` | Status not exportable for the category: `print` outside `quoting`; `product` outside `new` |
 | `422` | `format` is anything other than `pdf` |
 
 404 is used for foreign-tenant orders (not 403) to avoid leaking existence,
@@ -149,10 +161,8 @@ consistent with every existing tenant-scoped endpoint.
 1. `get_current_user` → authenticated `User` (401 otherwise).
 2. Load `Order` by `id` **and** `user_id == current_user.id` → 404.
 3. Apply the category status gate (R5):
-   - `order.order_category == 'product'` → allow
-     `{quoting, printing, ready, delivered, closed}`;
-   - `order.order_category == 'print'` → allow
-     `{printing, ready, delivered, closed}`;
+   - `order.order_category == 'product'` → allow `{new}`;
+   - `order.order_category == 'print'` → allow `{quoting}`;
    otherwise `409`.
 4. If `order.order_category == 'print'`: load latest `Budget` by `order_id`
    **and** `user_id` → `404` if none (R4). If `'product'`: load the latest
@@ -167,14 +177,18 @@ consistent with every existing tenant-scoped endpoint.
    `customer.name`, `customer.email`, `customer.phone` (the client's contact
    phone captured with the customer at order creation),
    `order.id`, `order.order_category`, `order.description`,
-   `order.line_items`, `order.fixed_product_id`, `order.total`,
-   `order.created_at`, `order.quote_notes`, the payment fields defined by
-   [order_payments](../order_payments/design.md), and —
+   `order.needs_3d_printing`, `order.needs_3d_modelling`,
+   `order.type_of_delivery`, `order.line_items`,
+   `order.fixed_product_id`, `order.total`,
+   `order.created_at`, `order.quote_notes`, `order.payment_agreement`, and —
    when a budget exists — `budget.version`, `budget.created_at`,
-   `budget.final_price`, and `budget.currency`. `user` is the authenticated owner from step 1, so the accent
+   `budget.final_price`, `budget.extra_costs`, and `budget.currency`.
+   `user` is the authenticated owner from step 1, so the accent
    is always the tenant's own brand color. Derive the variant-specific rows and
-   total (see “PDF variants”). Use the shared payment summary calculation to
-   derive the payment percentage from the same total source as the PDF.
+   total (see “PDF variants”). For print, use the latest `budget.currency`
+   for all cost lines, group totals, and `TOTAL`, even if the saved payment
+   currency differs. For product, retain the shared payment-summary currency
+   precedence. Never render paid amount or progress in the PDF.
 7. Derive
    `filename = f"Presupuesto_{slug(business_name)}_{slug(customer.name)}_v{v}.pdf"`
    where `business_name = user.business_name or user.name`, `v = budget.version`
@@ -186,8 +200,9 @@ consistent with every existing tenant-scoped endpoint.
 
 ### PDF layout (client-facing quote)
 
-The human-supplied reportlab template is the visual reference through the
-items table. The total, customer notes, and payment terms follow the table.
+The human-supplied reportlab template supplies the title, brand and client
+blocks. Product orders keep its item table. Print orders use a compact bill or
+receipt layout: labelled blocks and a strong total, with no item grid.
 
 ```
 ┌──────────────────────────────────────────────────────┐
@@ -203,18 +218,19 @@ items table. The total, customer notes, and payment terms follow the table.
 │ <customer.email>                                     │
 │ Teléfono: <customer.phone>  (only when present)      │
 │                                                      │
-│ ┌──────────────┬─────────┬──────────┬─────────────┐ │
-│ │ Descripción  │ Cantidad│ Precio   │ Total       │ │
-│ ├──────────────┼─────────┼──────────┼─────────────┤ │
-│ │ <item>       │ <qty>   │ <unit>   │ <line total>│ │
-│ ├──────────────┼─────────┼──────────┼─────────────┤ │
-│ │ <item>       │ <qty>   │ <unit>   │ <line total>│ │
-│ └──────────────┴─────────┴──────────┴─────────────┘ │
-│                                                      │
-│                              TOTAL   <final_price>   │
-│ Notas: <order.quote_notes>       (only if present)   │
+│ PRODUCT: existing Descripción/Cantidad/Precio/Total │
+│          item table                                 │
+│ PRINT: Descripción, Servicio y Entrega               │
+│ ╭ Presupuesto del pedido ──────────────────────────╮ │
+│ │ Saved filament lines and Filamentos total         │ │
+│ │ Costos Operativos and Costos Post-procesado        │ │
+│ │ Total de envío (when recorded for Delivery)        │ │
+│ │ TOTAL                       budget plus shipping  │ │
+│ │ Notas del presupuesto (when present)              │ │
+│ ╰──────────────────── serrated edge ────────────────╯ │
+│ Notas adicionales: <quote_notes> (print only)        │
 │ Condiciones de pago                                  │
-│ Pagado: <paid>%   Pendiente: <remaining>%             │
+│ <order.payment_agreement>                             │
 └──────────────────────────────────────────────────────┘
 ```
 
@@ -222,8 +238,8 @@ items table. The total, customer notes, and payment terms follow the table.
 
 The variant is selected solely by `orders.order_category`; there is no query
 parameter and no second endpoint. The title band, business identity, client
-block, palette, logo, fonts, notes, and payment terms are shared. Only the items table and the
-totals source differ.
+block, palette, logo, fonts, and payment terms are shared. The item/summary
+body, notes visibility, and total source differ.
 
 **Product variant (`order_category = 'product'`)**
 
@@ -238,6 +254,9 @@ totals source differ.
   one row, quantity `1`, unit price = `orders.total`, line total =
   `orders.total`.
 - Grand total = `Σ line_total`, which equals `orders.total`.
+- When a budget exists and `extra_costs > 0`, show `Costos extra` separately
+  in the budget currency. The amount is already part of the grand total.
+- Reject with `422` when there are no line items and no `fixed_product_id`.
 - **No budget required.** If a budget exists, `budgets.version` is used for the
   filename and `Presupuesto N°`; otherwise no budget number is rendered (the
   order description is shown) and the filename version is `v1`.
@@ -245,19 +264,24 @@ totals source differ.
 
 **Print variant (`order_category = 'print'`)**
 
-- Columns: `Descripción | Precio` — **no** quantity column and **no**
-  `quantity × unit_price` subtotal.
-- The print service line is built from `orders.description`; its price is the
-  service price, not a multiplication.
-- Grand total = latest `budgets.final_price`.
-- A latest budget is required (`404` otherwise).
-- Currency comes from the shared payment summary, which uses the saved
-  payment currency when present and otherwise the required budget's currency.
+- Place service and delivery beside the client block and put the full order
+  description beneath it. Compact blank lines in the description.
+- Put the costs under `Presupuesto del pedido` in a table with a serrated
+  bottom edge. List saved filament names, weights, and costs, or the manual
+  filament amount and optional weight. The `Filamentos` row is the canonical
+  total. Manual mode suppresses stale item rows.
+- Display only the operating and postproduction totals. Operating costs combine
+  electricity, amortization, the monetary error margin, and supplies.
+  Postproduction uses the canonical sum of assembly, sanding, and painting.
+- For `Delivery`, add the saved packaging and shipping amounts as a single
+  `Total de envío` row if either is recorded. Add that amount to the latest
+  saved final price to get `TOTAL`. Use the latest budget currency throughout.
+- Place budget notes inside the receipt beneath `TOTAL`. Print additional
+  notes below the receipt and center the payment agreement at the end.
 
-Both variants exclude the internal cost/margin components (`filament_items`,
-electricity, amortization, post-processing inputs, `extra_costs`,
-`error_margin_percent`, `margin_multiplier`); those stay embedded in the
-displayed total.
+Product PDFs retain the existing item table and do not show any of these
+budget cost groups or either note block. Print PDFs do not show the margin
+multiplier or manual price.
 
 **Discarded alternative: one unified layout.** A single table with optional
 quantity/subtotal columns was rejected: a `print` service has no per-unit price
@@ -268,7 +292,7 @@ correct and testable.
 **Page and palette**
 
 - A4 portrait; 18 mm left/right margins (top/bottom 18 mm).
-- Neutral palette constants (unchanged): DARK `#1F1F1F` (table header), zebra
+- Neutral palette constants (unchanged): DARK `#1F1F1F` (product table header), zebra
   `#F5F5F5`, grid `#D9D9D9`, muted `#555555`.
 - Accent: `accent = resolve_accent(user.primary_color)` (R14), resolved once
   from the authenticated owner's `users.primary_color`. Fallback when the value
@@ -303,20 +327,22 @@ correct and testable.
   was created — never from the authenticated user/business (`users`) and never
   from any other phone source. A missing phone omits the line entirely; never
   prints `None`/`null` (R12).
-- Items table: columns per variant — `Descripción | Cantidad | Precio unitario
-  | Total` for `product`, `Descripción | Precio` for `print`; DARK header row
-  with white text, zebra `#F5F5F5` rows, `#D9D9D9` grid lines.
+- Product items table: `Descripción | Cantidad | Precio unitario | Total`;
+  DARK header row with white text, zebra `#F5F5F5` rows, and `#D9D9D9`
+  grid lines. Print instead uses the labelled order details and serrated cost
+  groups in a vertical receipt stack.
 - Totals block: right-aligned label + value; the final `TOTAL` value is
   `accent` and bold. It equals the sum of line totals (`product`) or
-  `budgets.final_price` (`print`). No per-line subtotal is shown for `print`.
-- After the total, render a `Notas` block when `order.quote_notes` is populated.
-  Escape PDF paragraph markup, then preserve line breaks and allow the text
-  to wrap across pages.
-- Follow the optional notes with `Condiciones de pago` showing `Pagado: <p>%`
-  and `Pendiente: <100 - p>%`. Derive `p` at export time using the shared
-  payment summary. Use exact decimal subtraction and omit trailing zeros when
-  formatting percentages. When the summary has no percentage because the
-  total is unavailable, show `Porcentaje de pago no disponible`.
+  `budgets.final_price` plus recorded delivery (`print`). No per-line subtotal is shown for `print`.
+- After the print total, render `Notas del presupuesto` from latest
+  `budget.notes`, then `Notas adicionales` from `order.quote_notes`, omitting
+  each when blank. Escape markup, preserve line breaks and wrapping. Product
+  exports omit both blocks even for existing saved values.
+- After the optional customer notes, show `Condiciones de pago` and the saved
+  per-order `payment_agreement` text. Omit the agreement when null or blank.
+- Omit payment amounts and `Pagado`/`Pendiente` percentages in both variants,
+  regardless of the shared payment summary. That summary selects only the
+  product PDF's display currency; the print PDF uses latest `budget.currency`.
 
 **Fonts**
 
@@ -359,20 +385,28 @@ built-in fonts are always available, so no fallback path is needed.
 | Client email | `customers.email` |
 | Client contact phone | `customers.phone` — the client's contact phone captured with the customer at order creation (`body.customer.phone`); rendered as `Teléfono: <phone>`, line omitted when null/blank (R12). Never the authenticated user/business phone. |
 | Item rows (`product`) | `orders.line_items`: `name`, `quantity`, `unit_price`, `quantity × unit_price`; single `fixed_product_id` fallback: one row, quantity `1`, unit price = `orders.total` |
-| Item rows (`print`) | one line from `orders.description` (no quantity and no per-line multiplication) |
+| Print service | `orders.needs_3d_printing` and `orders.needs_3d_modelling` |
+| Delivery type | `orders.type_of_delivery` |
+| Print receipt body | Full `orders.description`, derived service labels, and `orders.type_of_delivery`, each in a separate labelled block; no item grid or per-service price |
+| Extra costs (`product`) | Existing positive `budgets.extra_costs` line when a budget exists |
+| Filaments (`print`) | Latest `budgets.filament_items` saved names/grams/costs or `manual_filament_cost`/`manual_grams`; canonical `filament_total` |
+| Operating costs (`print`) | Canonical electricity/amortization and `subtotal_with_error - subtotal` plus latest `budgets.extra_costs`, shown as a group sum |
+| Postproduction (`print`) | Latest `budgets.assembly_cost`, `sanding_cost`, `painting_cost`; group sum |
 | Final total (`product`) | `Σ(quantity × unit_price)` = `orders.total` |
-| Final total (`print`) | `budgets.final_price` |
+| Delivery charge (`print`) | Packaging plus shipping for `Delivery` when either is saved |
+| Final total (`print`) | `budgets.final_price` plus any displayed delivery charge |
 | Filename business | `slug(users.business_name or users.name)`, fallback `Flayer` |
 | Filename client | `slug(customers.name)`, fallback `Cliente` |
 | Filename version | latest `budgets.version` when a budget exists; `v1` for a product order with no budget (filename only) |
-| Currency | Shared payment summary currency. Prefer the saved payment currency, then the latest budget currency, then `users.currency`. |
-| Notes | `orders.quote_notes` when present |
-| Payment terms | Derived payment percentage and its complement to 100 from the shared payment summary |
+| Currency | Print: latest `budgets.currency` for all amounts. Product: shared payment summary currency fallback chain. |
+| Budget notes | Latest `budgets.notes` when nonblank on print; never product |
+| Additional notes | `orders.quote_notes` when nonblank on print; never product |
+| Payment agreement | `orders.payment_agreement`, trimmed free text specific to this order |
 
-Internal budget components (`filament_items`, `manual_filament_cost`, hours,
-electricity, amortization, `extra_costs`, post-processing inputs,
-`error_margin_percent`, `margin_multiplier`) are never rendered as line items;
-they are already embedded in `final_price` (R13).
+The print cost groups expose the requested components. `margin_multiplier`,
+`manual_price`, machine parameters, and the error-margin percentage remain
+unprinted; the error-margin monetary amount is shown. Product cost exposure
+is unchanged (R13, R22–R25).
 
 **Currency formatting**
 
@@ -491,11 +525,13 @@ quantity/unit price, so it would show misleading math or empty columns); a
 separate endpoint per category (needless route duplication); a query parameter
 (lets the caller pick a layout that contradicts the order data).
 
-**Client-facing summary, not the full internal breakdown.**
-Chosen: business/client identity, item lines, and total. Discarded: embedding
-the full `BudgetBreakdown` lines — the document is handed to the customer, so
-filament cost, electricity, amortization, extra costs, margin multiplier, and
-error margin must not leak (R13).
+**Requested cost breakdown for print orders.**
+Chosen: show the exact R22–R24 cost components using the latest saved budget
+and canonical breakdown while keeping `final_price` authoritative. Product
+PDFs retain their existing item summary. Discarded: summing cost groups into
+`TOTAL` (would double count and ignore the multiplier/manual price); using
+current filament prices (would change historical budget costs); displaying the
+margin multiplier and manual price (not requested).
 
 **Generate on demand, never persist the PDF.**
 Chosen: render per request. Discarded: storing PDFs in SeaweedFS — adds
@@ -542,8 +578,8 @@ header is absent (a non-conforming response) fall back to
 ### `src/frontend/src/app/dashboard/orders/[id]/page.tsx`
 
 - Use `order.order_category` (not `order.work_type`) to pick the gate:
-  `PRODUCT_EXPORT_STATUSES = [QUOTING, PRINTING, READY, DELIVERED, CLOSED]`,
-  `PRINT_EXPORT_STATUSES = [PRINTING, READY, DELIVERED, CLOSED]`.
+  `PRODUCT_EXPORT_STATUSES = [NEW]`,
+  `PRINT_EXPORT_STATUSES = [QUOTING]`.
 - `print`: render an `Exportar PDF` MUI `Button` (outlined, `DownloadIcon`) in
   the existing `Presupuesto` card header **only when** `budget` exists and
   `PRINT_EXPORT_STATUSES.includes(order.status)`.
@@ -551,8 +587,8 @@ header is absent (a non-conforming response) fall back to
   product order has no budget; render the same `Exportar PDF` button in the
   `Pedido` card header when
   `PRODUCT_EXPORT_STATUSES.includes(order.status)` (budget optional).
-- The button is absent for `new`/`cancelled` in both variants, for a `print`
-  order in `quoting`, and for a `print` order with no budget (R7).
+- The button is absent for every other status and for a `print` order with no
+  budget (R7).
 - Click handler: call `downloadBudgetPdf(id)`, create an object URL, trigger a
   hidden anchor download with the returned filename, then revoke the URL (R8).
 - On failure: set a local error state and render an MUI `Alert severity="error"`
@@ -567,7 +603,7 @@ header is absent (a non-conforming response) fall back to
 | R2 | `test_export_final_budget_unauthenticated` |
 | R3 | `test_export_final_budget_foreign_tenant_404` |
 | R4 | `test_export_final_budget_no_budget_404` (`print` order, exportable status, no budget) |
-| R5 | `test_export_final_budget_non_final_status_409` (`print`: quoting/new/cancelled; `product`: new/cancelled) |
+| R5 | `test_export_final_budget_non_final_status_409` (only `print:quoting` and `product:new` export; every other category/status pair returns 409) |
 | R6 | `test_export_final_budget_invalid_format_422` |
 | R7 | frontend `page.test.tsx`: `test_export_button_visibility` |
 | R8 | frontend `page.test.tsx`: `test_export_button_downloads_pdf` |
@@ -575,48 +611,43 @@ header is absent (a non-conforming response) fall back to
 | R10 | `test_export_final_budget_is_read_only` |
 | R11 | `test_export_filename_contract` (parametrized names/versions; exact header) + frontend `test_export_button_downloads_pdf` (saved filename) |
 | R12 | `test_export_final_budget_client_contact` (client contact phone `customers.phone` present; phone null/blank omits the line and never prints `None`/`null`; value sourced from the order's customer, not the authenticated user) |
-| R13 | `test_export_final_budget_required_sections` (shared sections) + `test_export_product_variant_totals` (product: per-line `quantity × unit_price`, grand total = `Σ` = `orders.total`) + `test_export_print_variant_no_subtotal` (print: `Descripción | Precio`, no multiplication, total = `budgets.final_price`) + `test_export_product_fixed_product_fallback` (single `fixed_product_id`, one row qty 1, price `orders.total`) |
+| R13 | `test_export_final_budget_required_sections` + `test_export_product_variant_totals` + `test_export_product_requires_items` + `test_export_print_receipt_layout` (full multiline customer description, labelled service and delivery, no grid or per-service price, total = saved budget price plus any displayed delivery charge) + `test_export_product_fixed_product_fallback` |
 | R14 | `test_resolve_accent` (parametrized valid/mixed-case/null/blank/invalid) + `test_export_final_budget_custom_accent` (pypdf content stream contains the resolved accent `rg`/`RG` operator; white band text; DARK header unchanged) |
-| R15 | `test_export_variant_selected_by_order_category` (same order data with `order_category` `product` vs `print` yields the respective columns/totals; no query parameter selects the variant) |
+| R15 | `test_export_variant_selected_by_order_category` (product table vs print receipt and respective totals; no query parameter selects the variant) |
 | R16 | `test_quote_notes_saved_trimmed_and_cleared` + frontend `test_quote_notes_load_save_and_clear` |
-| R17 | `test_quote_notes_write_rejects_invalid_length_and_foreign_order` |
-| R18 | `test_export_customer_notes` (both variants, present and blank notes, literal special characters and line breaks, internal notes absent, document order) |
-| R19 | `test_export_payment_terms` (both variants with zero paid, partial payment, and closed 100%; revised print total; unavailable product percentage; derive the summary without writing changes) |
+| R17 | `test_quote_notes_write_rejects_invalid_length_foreign_and_product_order` (422/404/409 without mutation) |
+| R18 | `test_export_customer_notes` (print additional notes present/blank, literal special characters and line breaks, product legacy notes omitted, `order_notes` absent, document order) |
+| R19 | `test_export_payment_terms` (saved per-order agreement appears in both variants when present; blank agreement omitted; `Pagado`, `Pendiente`, and paid amount absent for zero/partial/full/unavailable progress) |
+| R20 | `test_payment_agreement_saved_trimmed_and_cleared` + `test_payment_agreement_rejects_invalid_length_and_foreign_order` + frontend `test_payment_agreement_load_save_and_clear` |
+| R21 | frontend `test_print_only_additional_notes_editor` (print load/save/clear/error; product editor absent, export and payment controls remain) |
+| R22 | `test_export_print_itemized_filaments` (saved order/names/grams/costs, canonical total, zero/empty list, latest version) |
+| R23 | `test_export_print_manual_filament` (manual amount including zero, optional grams, stale item rows excluded) |
+| R24 | `test_export_print_operating_and_postproduction_costs` (group totals with component rows hidden, final price unchanged by displayed group sums, every print amount in latest budget currency even when saved payment currency differs, product unchanged) |
+| R25 | `test_export_print_budget_and_additional_notes` (both multiline blocks independent, blank omission, product omission) |
 
-## Open questions
+## Resolved decisions
 
-**Payment terms versus amount paid.** R19 proposes displaying derived paid
-and outstanding percentages under `Condiciones de pago`. Confirm whether the
-PDF should instead show, or also show, separately agreed terms such as
-`50% al confirmar, 50% al entregar`. Resolve this before implementing R19.
-Closure compares the saved amount paid with the final total using exact
-currency amounts.
-
-1. The proposed summary below the table is the grand total plus the requested
-   notes and payment terms. Confirm if subtotal/tax, validity, or signature
-   fields are needed.
-2. Phone when null: R12 proposes omitting the line entirely (never printing
-   `None`/`null`). Confirm, or specify a placeholder such as `—`.
-3. `extra_costs`: R13 treats them as an internal cost already embedded in
-   `final_price` and does not render them as an item line. Confirm, or specify
-   whether they should appear as a separate visible line (and at what price).
-
-4. **Statuses allowing export per category.** Confirm whether to keep `quoting`
-   for product orders, and `closed` for both categories.
-5. **Product order with neither `line_items` nor `fixed_product_id`.** Proposed:
-   reject with `422`/`404` because there is no line data or total to render.
-   Alternative: fall back to one line from `orders.description` with
-   `orders.total` as its price. Confirm which behavior is wanted.
-6. **Print variant columns.** Proposed: `Descripción | Precio` (no quantity
-   column, no per-line multiplication). Confirm, or specify additional print
-   columns (e.g. service type / delivery).
+- Payment agreements are free text stored independently on each order. The
+  assumed maximum is 1,000 characters after trimming. Payment progress remains
+  in the order UI and is never printed in a budget PDF.
+- The PDF has no sales subtotal, tax, validity period, or signature field;
+  print cost-group totals are shown under R22–R24.
+- Omit the customer phone line when blank.
+- Include `budgets.extra_costs` once in the print operating cost total;
+  product PDFs keep the existing positive `Costos extra` line.
+- Product orders export only in `new`. Print orders export only in `quoting`.
+- Reject product export with `422` when it has neither line items nor a
+  `fixed_product_id`.
+- Print uses a stacked receipt summary with the full posted description,
+  service and delivery; product retains the four-column item table.
 
 ## Out of scope
 
 - CSV/JSON budget export.
 - Persisting or emailing the PDF.
 - Currency conversion (the budget's own currency is printed as-is).
-- Internal cost/margin breakdown in the document.
+- Margin multiplier, manual-price input, machine parameters, and any budget
+  cost groups in the product PDF.
 - SVG logo conversion / WebP logo embedding (raster PNG/JPEG tenant logos only).
 - Export history/audit.
 - Payment entry and lifecycle transitions (owned by `order_payments`).

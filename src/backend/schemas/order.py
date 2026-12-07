@@ -177,6 +177,8 @@ class OrderResponse(BaseModel):
     fixed_product_id: UUID | None = None
     line_items: list[dict[str, Any]] | None = None
     total: float | None = None
+    quote_notes: str | None = None
+    payment_agreement: str | None = None
     has_budget: bool = False
     created_at: datetime
     updated_at: datetime
@@ -217,3 +219,31 @@ class DeliveryCostUpdate(BaseModel):
         if v < 0:
             raise ValueError("must be non-negative")
         return v
+
+
+class QuoteNotesUpdate(BaseModel):
+    quote_notes: str | None
+
+    @field_validator("quote_notes")
+    @classmethod
+    def normalize_notes(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if len(value) > 2000:
+            raise ValueError("quote_notes must be at most 2000 characters")
+        return value or None
+
+
+class PaymentAgreementUpdate(BaseModel):
+    payment_agreement: str | None
+
+    @field_validator("payment_agreement")
+    @classmethod
+    def normalize_agreement(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if len(value) > 1000:
+            raise ValueError("payment_agreement must be at most 1000 characters")
+        return value or None

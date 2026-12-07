@@ -55,6 +55,8 @@ class Order(Base):
         nullable=False, default=False, server_default=text("false")
     )
     dimensions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    quote_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    payment_agreement: Mapped[str | None] = mapped_column(Text, nullable=True)
     model_links: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")
     )

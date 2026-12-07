@@ -43,6 +43,9 @@ vi.mock('@/app/api', async (importOriginal) => {
     updateOrderStatus: vi.fn(),
     updateOrderPayment: vi.fn(),
     downloadOrderAttachment: vi.fn(),
+    updateQuoteNotes: vi.fn(),
+    updatePaymentAgreement: vi.fn(),
+    downloadBudgetPdf: vi.fn(),
   };
 });
 
@@ -52,6 +55,8 @@ function buildOrder(overrides: Partial<OrderDetail>): OrderDetail {
     customer_id: 'cust-1',
     customer_name: 'Cliente Test',
     customer_email: 'test@example.com',
+    quote_notes: null,
+    payment_agreement: null,
     work_type: 'impresion_3d',
     description: 'Pieza de prueba',
     files: null,
@@ -111,6 +116,9 @@ async function renderPage(orderOverrides: Partial<OrderDetail> = {}, history: Or
     },
   ]);
   vi.mocked(api.updateOrderStatus).mockResolvedValue({ id: order.id, status: order.status });
+  vi.mocked(api.updateQuoteNotes).mockResolvedValue(order);
+  vi.mocked(api.updatePaymentAgreement).mockResolvedValue(order);
+  vi.mocked(api.downloadBudgetPdf).mockResolvedValue({ blob: new Blob(['pdf']), filename: 'Presupuesto_test_v1.pdf' });
   vi.mocked(api.fetchOrderStatusHistory).mockResolvedValue(history);
 
   const client = new QueryClient({
@@ -164,6 +172,112 @@ describe('OrderDetailPage R18/R19 delivery-cost button visibility', () => {
       undefined,
       'printer-1',
     ]);
+  });
+});
+
+describe('Budget export and customer-facing order text', () => {
+  it('shows export according to category and status', async () => {
+    const product = await renderPage({ order_category: 'product', work_type: 'impresion_3d', status: OrderStatuses.NEW });
+    expect(await screen.findByRole('button', { name: 'Exportar PDF' })).toBeTruthy();
+    product.unmount();
+    const hidden = await renderPage({ order_category: 'print', work_type: 'product', status: OrderStatuses.NEW });
+    await screen.findByRole('heading', { name: 'Pedido' });
+    expect(screen.queryByRole('button', { name: 'Exportar PDF' })).toBeNull();
+    hidden.unmount();
+    await renderPage({ order_category: 'print', status: OrderStatuses.QUOTING, has_budget: true });
+    expect(await screen.findByRole('button', { name: 'Exportar PDF' })).toBeTruthy();
+  });
+
+  it('saves and clears order-specific notes and payment agreement', async () => {
+    const user = userEvent.setup();
+    await renderPage({ quote_notes: 'Original', payment_agreement: '25% al confirmar' });
+    const notes = await screen.findByRole('textbox', { name: 'Notas adicionales' });
+    expect((notes as HTMLTextAreaElement).value).toBe('Original');
+    await user.clear(notes);
+    await user.type(notes, 'Nueva nota');
+    await user.click(screen.getByRole('button', { name: 'Guardar notas' }));
+    await waitFor(() => expect(api.updateQuoteNotes).toHaveBeenCalledWith('ord-test-1', 'Nueva nota'));
+    const agreement = screen.getByRole('textbox', { name: 'Condiciones de pago' });
+    expect((agreement as HTMLTextAreaElement).value).toBe('25% al confirmar');
+    await user.clear(agreement);
+    await user.type(agreement, '50% al confirmar');
+    await user.click(screen.getByRole('button', { name: 'Guardar condiciones' }));
+    await waitFor(() => expect(api.updatePaymentAgreement).toHaveBeenCalledWith('ord-test-1', '50% al confirmar'));
+    await user.click(screen.getAllByRole('button', { name: 'Limpiar' })[0]);
+    await waitFor(() => expect(api.updateQuoteNotes).toHaveBeenLastCalledWith('ord-test-1', ''));
+    await user.click(screen.getAllByRole('button', { name: 'Limpiar' })[1]);
+    await waitFor(() => expect(api.updatePaymentAgreement).toHaveBeenCalledWith('ord-test-1', ''));
+  });
+
+  it('loads each order text value and reports save errors for both editors', async () => {
+    const user = userEvent.setup();
+    const first = await renderPage({ quote_notes: 'First order note', payment_agreement: 'First agreement' });
+    expect((await screen.findByRole('textbox', { name: 'Notas adicionales' }) as HTMLTextAreaElement).value)
+      .toBe('First order note');
+    expect((screen.getByRole('textbox', { name: 'Condiciones de pago' }) as HTMLTextAreaElement).value)
+      .toBe('First agreement');
+    first.unmount();
+
+    const second = await renderPage({ quote_notes: 'Second order note', payment_agreement: 'Second agreement' });
+    const notes = await screen.findByRole('textbox', { name: 'Notas adicionales' });
+    const agreement = screen.getByRole('textbox', { name: 'Condiciones de pago' });
+    expect((notes as HTMLTextAreaElement).value).toBe('Second order note');
+    expect((agreement as HTMLTextAreaElement).value).toBe('Second agreement');
+    vi.mocked(api.updateQuoteNotes).mockRejectedValue(new Error('Falló guardar notas'));
+    vi.mocked(api.updatePaymentAgreement).mockRejectedValue(new Error('Falló guardar condiciones'));
+    await user.click(screen.getByRole('button', { name: 'Guardar notas' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar condiciones' }));
+    expect(await screen.findByText('Falló guardar notas')).toBeTruthy();
+    expect(await screen.findByText('Falló guardar condiciones')).toBeTruthy();
+    second.unmount();
+  });
+
+  it('shows additional notes only for print orders while product payment and export remain available', async () => {
+    const product = await renderPage({ order_category: 'product', status: OrderStatuses.NEW, quote_notes: 'Legacy note' });
+    expect(await screen.findByRole('button', { name: 'Exportar PDF' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Notas adicionales' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Guardar notas' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Condiciones de pago' })).toBeTruthy();
+    product.unmount();
+
+    await renderPage({ order_category: 'print', status: OrderStatuses.QUOTING, has_budget: true,
+      quote_notes: 'Tres unidades\nColor azul' });
+    const notes = await screen.findByRole('textbox', { name: 'Notas adicionales' });
+    expect((notes as HTMLTextAreaElement).value).toBe('Tres unidades\nColor azul');
+  });
+
+  it('downloads the server filename and shows an error without downloading on failure', async () => {
+    const user = userEvent.setup();
+    const NativeURL = URL;
+    const createObjectURL = vi.fn(() => 'blob:budget');
+    const revokeObjectURL = vi.fn();
+    class TestURL extends NativeURL {
+      static createObjectURL = createObjectURL;
+      static revokeObjectURL = revokeObjectURL;
+    }
+    vi.stubGlobal('URL', TestURL);
+    const downloads: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    });
+    const page = await renderPage({ order_category: 'product', status: OrderStatuses.NEW });
+    vi.mocked(api.downloadBudgetPdf).mockResolvedValue({ blob: new Blob(['pdf']), filename: 'Presupuesto_Biz_Cliente_v2.pdf' });
+    await user.click(await screen.findByRole('button', { name: 'Exportar PDF' }));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(createObjectURL).toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:budget');
+    expect(downloads).toEqual(['Presupuesto_Biz_Cliente_v2.pdf']);
+    page.unmount();
+
+    click.mockClear();
+    const failedPage = await renderPage({ order_category: 'product', status: OrderStatuses.NEW });
+    vi.mocked(api.downloadBudgetPdf).mockRejectedValue(new Error('No se pudo exportar'));
+    await user.click(await screen.findByRole('button', { name: 'Exportar PDF' }));
+    expect(await screen.findByText('No se pudo exportar')).toBeTruthy();
+    expect(click).not.toHaveBeenCalled();
+    failedPage.unmount();
+    click.mockRestore();
+    vi.unstubAllGlobals();
   });
 });
 

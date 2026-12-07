@@ -806,6 +806,8 @@ export interface OrderPaymentSummary {
 export interface OrderDetail extends Order, OrderPaymentSummary {
   customer_name: string;
   customer_email: string;
+  quote_notes: string | null;
+  payment_agreement: string | null;
 }
 
 export interface StatusChangeResponse {
@@ -826,6 +828,32 @@ export async function fetchOrderDetail(orderId: string): Promise<OrderDetail> {
     throw await errorFromResponse(res, 'No se pudo cargar el pedido');
   }
   return res.json();
+}
+
+export async function updateQuoteNotes(orderId: string, quoteNotes: string | null): Promise<OrderDetail> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/quote-notes`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ quote_notes: quoteNotes }), credentials: 'include',
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudieron guardar las notas');
+  return res.json();
+}
+
+export async function updatePaymentAgreement(orderId: string, paymentAgreement: string | null): Promise<OrderDetail> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/payment-agreement`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ payment_agreement: paymentAgreement }), credentials: 'include',
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudieron guardar las condiciones de pago');
+  return res.json();
+}
+
+export async function downloadBudgetPdf(orderId: string): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/budget/export`, { credentials: 'include' });
+  if (!res.ok) throw await errorFromResponse(res, 'No se pudo exportar el presupuesto');
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const filename = /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? `Presupuesto_${orderId}.pdf`;
+  return { blob: await res.blob(), filename };
 }
 
 export async function updateOrderPayment(

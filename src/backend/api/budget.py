@@ -1,9 +1,11 @@
 import logging
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,10 +34,26 @@ from backend.services.budget_service import (
     resolve_machine_params,
 )
 from backend.services.order_payment_service import get_owned_order
+from backend.services.budget_export_service import build_budget_export_data, render_budget_pdf
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+@router.get("/api/orders/{order_id}/budget/export")
+async def export_budget_pdf(
+    order_id: UUID,
+    format: Literal["pdf"] = Query("pdf", alias="format"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    data, filename = await build_budget_export_data(db, order_id, current_user.id)
+    return Response(
+        content=render_budget_pdf(data),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 BUDGET_ALLOWED_STATUSES = {OrderStatuses.QUOTING}

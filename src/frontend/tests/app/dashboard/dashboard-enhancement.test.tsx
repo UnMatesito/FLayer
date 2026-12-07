@@ -239,6 +239,7 @@ function paymentOrder(id: string, category: 'print' | 'product', status = 'deliv
   return {
     id, status, order_category: category, work_type: category === 'product' ? 'product' : 'impresion_3d',
     customer_id: id + '-customer', customer_name: 'Cliente ' + id, customer_email: 'cliente@example.com',
+    quote_notes: null, payment_agreement: null,
     description: 'Pedido de prueba', files: null, client_notified: false,
     needs_3d_printing: category === 'print', needs_3d_modelling: false, type_of_delivery: 'Presencial acordado',
     created_at: '2026-11-22T10:00:00Z', updated_at: '2026-11-22T10:00:00Z',

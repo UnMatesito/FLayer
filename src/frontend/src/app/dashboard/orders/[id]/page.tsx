@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  Button, Chip, CircularProgress, Alert, Table, TableBody, TableCell, TableRow,
+  Button, Chip, CircularProgress, Alert, Table, TableBody, TableCell, TableRow, TextField,
   Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Select,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -15,6 +15,7 @@ import ProtectedRoute from '@/app/protected-route';
 import {
   ApiResponseError, referralLabel, fetchOrderDetail, updateOrderStatus,
   fetchBudget, fetchPrinters, fetchOrderStatusHistory,
+  updateQuoteNotes, updatePaymentAgreement, downloadBudgetPdf,
   type OrderDetail, type BudgetResponse, type Printer, type OrderStatusHistoryEntry,
 } from '@/app/api';
 import { normalizeApiError } from '@/app/error-normalizer';
@@ -33,11 +34,43 @@ export default function OrderDetailPage() {
   const [deliveryCostOpen, setDeliveryCostOpen] = useState(false);
   const [printerDialogOpen, setPrinterDialogOpen] = useState(false);
   const [selectedPrinterId, setSelectedPrinterId] = useState('');
+  const [quoteNotes, setQuoteNotes] = useState('');
+  const [paymentAgreement, setPaymentAgreement] = useState('');
+  const [exportError, setExportError] = useState('');
 
   const { data: order, isLoading, error } = useQuery<OrderDetail>({
     queryKey: ['order', id],
     queryFn: () => fetchOrderDetail(id),
     enabled: !!id,
+  });
+
+  useEffect(() => {
+    setQuoteNotes(order?.quote_notes ?? '');
+    setPaymentAgreement(order?.payment_agreement ?? '');
+  }, [order?.id, order?.quote_notes, order?.payment_agreement]);
+
+  const quoteNotesMutation = useMutation({
+    mutationFn: (value: string) => updateQuoteNotes(id, value),
+    onSuccess: (updated) => queryClient.setQueryData(['order', id], updated),
+  });
+  const paymentAgreementMutation = useMutation({
+    mutationFn: (value: string) => updatePaymentAgreement(id, value),
+    onSuccess: (updated) => queryClient.setQueryData(['order', id], updated),
+  });
+  const exportMutation = useMutation({
+    mutationFn: () => downloadBudgetPdf(id),
+    onMutate: () => setExportError(''),
+    onSuccess: ({ blob, filename }) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    },
+    onError: (err) => setExportError(err instanceof Error ? err.message : 'No se pudo exportar el presupuesto'),
   });
 
   const { data: history = [], isLoading: historyLoading } = useQuery<OrderStatusHistoryEntry[]>({
@@ -93,7 +126,7 @@ export default function OrderDetailPage() {
 
   const payment = useOrderPayment(order, { disabled: statusMutation.isPending });
 
-  const isProduct = order?.work_type === 'product';
+  const isProduct = order?.order_category === 'product';
 
   if (isLoading) {
     return (
@@ -157,6 +190,11 @@ export default function OrderDetailPage() {
             <div className="card rounded-md border border-line bg-snow p-2 sm:p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
                 <h2 className="text-[1.5rem] font-semibold">Pedido</h2>
+                {order.order_category === 'product' && order.status === OrderStatuses.NEW && (
+                  <Button size="small" variant="outlined" onClick={() => exportMutation.mutate()} disabled={exportMutation.isPending}>
+                    Exportar PDF
+                  </Button>
+                )}
                 <Chip label={statusLabel(order.status)} color={statusColor(order.status) as any} size="medium" />
               </div>
 
@@ -234,6 +272,31 @@ export default function OrderDetailPage() {
               {order.files && order.files.length > 0 && <OrderAttachments orderId={order.id} files={order.files} />}
               <section className="mt-3 border-t border-line pt-3">
                 <OrderPaymentForm order={order} payment={payment} inputId="order-payment-amount" />
+                <div className="mt-4 grid gap-3">
+                  {order.order_category === 'print' && <div>
+                    <TextField fullWidth multiline minRows={2} maxRows={6} label="Notas adicionales"
+                      value={quoteNotes} onChange={(event) => setQuoteNotes(event.target.value)} inputProps={{ maxLength: 2000 }} />
+                    <div className="mt-1 flex items-center gap-2">
+                      <Button size="small" variant="outlined" disabled={quoteNotesMutation.isPending}
+                        onClick={() => quoteNotesMutation.mutate(quoteNotes)}>Guardar notas</Button>
+                      <Button size="small" disabled={quoteNotesMutation.isPending}
+                        onClick={() => { setQuoteNotes(''); quoteNotesMutation.mutate(''); }}>Limpiar</Button>
+                      {quoteNotesMutation.isError && <Alert severity="error">{quoteNotesMutation.error.message}</Alert>}
+                    </div>
+                  </div>}
+                  <div>
+                    <TextField fullWidth multiline minRows={2} maxRows={6} label="Condiciones de pago"
+                      value={paymentAgreement} onChange={(event) => setPaymentAgreement(event.target.value)} inputProps={{ maxLength: 1000 }} />
+                    <div className="mt-1 flex items-center gap-2">
+                      <Button size="small" variant="outlined" disabled={paymentAgreementMutation.isPending}
+                        onClick={() => paymentAgreementMutation.mutate(paymentAgreement)}>Guardar condiciones</Button>
+                      <Button size="small" disabled={paymentAgreementMutation.isPending}
+                        onClick={() => { setPaymentAgreement(''); paymentAgreementMutation.mutate(''); }}>Limpiar</Button>
+                      {paymentAgreementMutation.isError && <Alert severity="error">{paymentAgreementMutation.error.message}</Alert>}
+                    </div>
+                  </div>
+                </div>
+                {exportError && <Alert severity="error" className="mt-2">{exportError}</Alert>}
                 {closureError && (
                   <Alert severity="error" className="mt-2">
                     {normalizeApiError(statusMutation.error, 'No se pudo cerrar el pedido')}
@@ -350,6 +413,11 @@ export default function OrderDetailPage() {
             <section aria-labelledby="order-budget-heading" className="card min-w-0 rounded-md border border-line bg-snow p-2 sm:p-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
                 <h3 id="order-budget-heading" className="text-[1.25rem] font-semibold">Presupuesto</h3>
+                {order.order_category === 'print' && budget && order.status === OrderStatuses.QUOTING && (
+                  <Button size="small" variant="outlined" onClick={() => exportMutation.mutate()} disabled={exportMutation.isPending}>
+                    Exportar PDF
+                  </Button>
+                )}
                 {budget && order.status === OrderStatuses.QUOTING && (
                   <Button
                     variant="outlined"
@@ -388,6 +456,7 @@ export default function OrderDetailPage() {
                   No hay presupuesto para este pedido.
                 </p>
               )}
+              {exportError && <Alert severity="error" className="mt-2">{exportError}</Alert>}
             </section>
           )}
         </div>

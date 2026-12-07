@@ -7,32 +7,32 @@ CSV export is **out of scope** (reports already owns CSV export, and a budget is
 a client-facing document). The endpoint accepts only `format=pdf`; any other
 value is rejected.
 
-A budget is **final** when its order has left `quoting` — that is, the order
-status is `printing`, `ready`, `delivered`, or `closed`. There is no `budgets.status`
-column in the shipped schema; the approval event is the order's
-`quoting → printing` transition (see `design.md`).
+There is no `budgets.status` column in the shipped schema. Export eligibility
+is determined by the order's category and current status: product orders only
+in `new`, and print orders only in `quoting` (see `design.md`).
 
 The PDF is a **client-facing quote**. It contains the business identity, the
-customer name and contact details (email, optional phone), the order
+customer name and contact details (email, phone only when present), the order
 reference/description, the budget version/date, and the final price in the
-budget's currency. It does **not** expose internal cost lines (filament cost,
-electricity, amortization, margin multiplier, margin of error).
+budget's currency. It may include the order's owner-authored payment agreement.
+It does **not** show tax, quote validity, or signature. Product PDFs do not
+show maker cost lines. Print PDFs show the specific cost breakdown requested
+in R22–R25; the margin multiplier and any manual price remain unprinted.
 
 The PDF has **two variants**, selected solely by `orders.order_category`.
 **Product** orders export the bought products with a per-line subtotal
 (`quantity × unit_price`) and a grand total equal to the sum of those line
-totals. **Print** orders (3D-printing service) export the service line without
-any per-line multiplication and a grand total equal to the budget
-`final_price`. See R15 (variant selection) and R13 (item lines and totals).
-Both variants show client-facing notes when supplied and payment terms below
-the items (R16–R19). The `order_payments` dependency owns the recorded amount
-paid, the derived payment percentage, and the transition to `closed`.
+totals. **Print** orders use a receipt-style summary with the full
+customer-submitted description, service type, delivery type, the R22–R24
+cost groups, shipping when recorded, and a final total per R24. It has no
+item grid or invented per-service price allocation. Additional notes are
+editable and printed for print orders only. Both variants retain their
+order-specific payment agreement (R13, R15–R21).
 
 ## Requirements
 
 R1. GIVEN an authenticated operator who owns an order whose
-    `order_category = 'print'` and whose status is `printing`, `ready`,
-    `delivered`, or `closed`, and whose latest budget version is `v` in currency `ARS` or
+    `order_category = 'print'` and whose status is `quoting`, and whose latest budget version is `v` in currency `ARS` or
     `USD`
     WHEN the operator requests `GET /api/orders/{order_id}/budget/export`
     THEN the response is `200` with `Content-Type: application/pdf`
@@ -68,14 +68,13 @@ R4. GIVEN an authenticated operator who owns an order whose
         orders, which export without a budget (R13, R15)
 
 R5. GIVEN an authenticated operator who owns an order in a status that is not
-    exportable for its category — `order_category = 'print'` with status
-    `new`, `quoting`, or `cancelled`; or `order_category = 'product'` with
-    status `new` or `cancelled` — even if a budget row exists
+    exportable for its category — `order_category = 'print'` with any status
+    other than `quoting`; or `order_category = 'product'` with any status
+    other than `new` — even if a budget row exists
     WHEN the operator requests `GET /api/orders/{order_id}/budget/export`
     THEN the response is `409`
     AND no PDF body is returned
-    AND a `product` order in `quoting` is exportable (see `design.md` open
-        question on exportable statuses)
+    AND only `print` in `quoting` and `product` in `new` are exportable
 
 R6. GIVEN an authenticated operator who owns an exportable order (R4/R5)
     WHEN the operator requests
@@ -85,14 +84,13 @@ R6. GIVEN an authenticated operator who owns an exportable order (R4/R5)
     AND no PDF body is returned
 
 R7. GIVEN the operator is viewing the order detail page for an order that is
-    exportable for its category (R5) — a `product` order in `quoting`,
-    `printing`, `ready`, `delivered`, or `closed` (with or without a budget), or a
-    `print` order in `printing`, `ready`, `delivered`, or `closed` with a budget
+    exportable for its category (R5) — a `product` order in `new`, or a
+    `print` order in `quoting` with a budget
     WHEN the order detail page renders
     THEN an `Exportar PDF` button is visible (in the `Presupuesto` card for a
         `print` order; in the `Pedido` card header for a `product` order)
-    AND for a `print` order that is non-exportable (R5) or has no budget, or a
-        `product` order in `new` or `cancelled`, the `Exportar PDF` button is
+    AND for a non-exportable order (R5), or a `print` order without a budget,
+        the `Exportar PDF` button is
         not rendered
     AND the button is shown/hidden from `orders.order_category`, not from
         `orders.work_type`
@@ -185,28 +183,31 @@ R13. GIVEN an authenticated operator who owns an order that is exportable for
                shows its subtotal = `quantity × unit_price`; the grand total
                equals `Σ line subtotals` and equals `orders.total` for orders
                created with `line_items`; rows come from `orders.line_items`;
-               for a single-product order with `fixed_product_id` and
-               `line_items = None`, one row is rendered with quantity `1` and
-               unit price = `orders.total`;
-            b. `print`: the item table has **no** quantity × unit-price
-               subtotal (columns `Descripción | Precio`); no per-line
-               multiplication is rendered; the print service line is built
-               from `orders.description` with its price, and the grand total
-               equals the latest `budgets.final_price`;
+               if `line_items` is empty and `fixed_product_id` is null,
+               export is rejected with `422`;
+            b. `print`: a receipt with a serrated edge headed `Presupuesto del pedido`
+               shows `Descripción` with the full customer-submitted
+               `orders.description` (preserving content and compacting blank lines), `Servicio`
+               derived from `needs_3d_printing` and `needs_3d_modelling`,
+               and `Entrega` from `type_of_delivery`; it has no four-column
+               item grid, quantity or unit-price calculation, or invented
+               service/delivery price; the grand total follows R24;
          6. a final total per section 5 (`product`: Σ line subtotals;
-            `print`: latest `budgets.final_price`).
-     AND the document does not render separate line items for internal cost or
-         margin components (`filament_items`, electricity, amortization,
-         post-processing inputs, `extra_costs`, `error_margin_percent`,
-         `margin_multiplier`) in either variant; those remain embedded in the
-         displayed total.
+            `print`: latest `budgets.final_price` plus recorded delivery charges).
+     AND in print PDFs `budgets.extra_costs` is included once in
+         `Costos Operativos` (R24); product PDFs retain their
+         existing positive `Costos extra` line when a budget exists;
+     AND product PDFs do not render budget cost components; print PDFs render
+         only the cost components specified in R22–R24, without showing the
+         margin multiplier or manual price;
      AND the final total is formatted as `$ {amount:,.0f}` with `.` as the
          thousands separator when the currency is `ARS` (e.g. `$ 21.855`), and
          as `{currency} {amount:,.2f}` for any other currency (e.g.
-         `USD 21,855.00`); both variants use the payment summary currency,
-         resolved from the saved payment currency when present, the latest
-         budget's `currency` when available, or the authenticated owner's
-         `users.currency`, in that order.
+         `USD 21,855.00`); a print PDF uses the latest `budgets.currency` for
+         every amount;
+         a product PDF uses the payment summary currency, resolved from the
+         saved payment currency when present, the latest budget's `currency`
+         when available, or the owner's `users.currency`, in that order.
 
 R14. GIVEN an authenticated operator who owns an exportable order (R4/R5) and
      whose `users.primary_color = C` (nullable, `String(7)`)
@@ -223,8 +224,8 @@ R14. GIVEN an authenticated operator who owns an exportable order (R4/R5) and
          `resolve_accent(C)`
      AND the `PRESUPUESTO` text drawn on the band remains white (`#FFFFFF`)
          regardless of `resolve_accent(C)`
-     AND the table header remains DARK `#1F1F1F`, and the zebra `#F5F5F5`,
-         grid `#D9D9D9`, and muted `#555555` colors are unchanged
+     AND the product table header remains DARK `#1F1F1F`, and the product
+         zebra `#F5F5F5`, grid `#D9D9D9`, and muted `#555555` colors are unchanged
      AND the accent is read from the authenticated user who owns the order
          (`orders.user_id`), never from another tenant's user
      AND this is verifiable by (a) a unit test asserting `resolve_accent(C)`
@@ -245,44 +246,109 @@ R15. GIVEN an authenticated operator who owns an order that is exportable for
              total = `quantity × unit_price`; the grand total = `Σ line
              totals`; no budget is required; rows come from `orders.line_items`
              or the single `fixed_product_id` fallback (R13);
-          b. `print` → the item table has **no** quantity × unit-price
-             subtotal (columns `Descripción | Precio`); the print service line
-             is rendered from `orders.description`; the grand total = the
-             latest `budgets.final_price`; a latest budget is required (R4)
+          b. `print` → a receipt-style stack has separate labelled blocks
+             for `Descripción`, `Servicio`, and `Entrega`, followed by the
+             R22–R24 cost groups and the grand total; `Descripción` renders the
+             customer-submitted `orders.description` in full; no print item
+             table or per-unit subtotal appears; the grand total follows R24; a latest budget is required (R4)
      AND the per-line data sources, fallbacks, grand-total formulas, and
          currency formatting are governed by R13
-     AND neither variant renders an internal cost or margin line
+     AND product PDFs omit budget cost lines; print PDFs include only the
+         requested R22–R24 cost groups and omit multiplier/manual-price inputs
      AND no query parameter or second endpoint selects the variant.
 
-R16. GIVEN an authenticated operator who owns a print or product order
-     WHEN the operator saves `Notas para el cliente` from the order details
+R16. GIVEN an authenticated operator who owns a print order
+     WHEN the operator saves `Notas adicionales` from the order details
      THEN up to 2,000 characters are saved on the order as `quote_notes` after
          trimming surrounding whitespace, with interior line breaks preserved
      AND saving an empty or whitespace-only value clears the notes
      AND the saved value is shown when the order details are reopened.
 
 R17. GIVEN an authenticated operator submitting a quote-notes update
-     WHEN the target order belongs to another tenant or the trimmed text is
-          longer than 2,000 characters
-     THEN the API responds with `404` for the other tenant's order or `422`
-          for an invalid value on an owned order
+     WHEN the target order belongs to another tenant, is a product order, or
+          the trimmed text is longer than 2,000 characters
+     THEN the API responds with `404` for the other tenant's order, `409`
+          for a product order, or `422` for an invalid value on an owned
+          print order
      AND the stored notes are unchanged.
 
 R18. GIVEN an authenticated operator who owns an exportable order
      WHEN the operator exports its PDF
-     THEN the PDF prints the grand total, followed by a `Notas` block with
-          `orders.quote_notes` when non-blank, followed by the payment terms
+     THEN a print PDF shows the grand total, followed by a
+          `Notas adicionales` block with `orders.quote_notes` when non-blank,
+          followed by the payment terms
      AND the notes appear as literal text with their line breaks preserved
-     AND empty notes omit the block, and internal `budgets.notes` and
-          `order_notes` do not appear in the PDF.
+     AND empty notes omit the block; a product PDF never shows the block,
+         even if legacy `quote_notes` exist on that order
+     AND `order_notes` do not appear in either PDF; `budgets.notes` is governed
+         by R25 for print PDFs and remains absent from product PDFs.
 
 R19. GIVEN an authenticated operator who owns an exportable order
      WHEN the operator exports its PDF
-     THEN the PDF shows `Condiciones de pago` below the items and any notes
-     AND when the payment summary provides a percentage, it shows `Pagado: <p>%` and
-         `Pendiente: <100 - p>%` using the percentage `p` derived by
-         `order_payments` at export time from the saved amount and current
-         final total (e.g. 40 paid against a total of 100 gives
-         `Pagado: 40%` and `Pendiente: 60%`)
-     AND when the payment percentage is unavailable, it shows
-         `Porcentaje de pago no disponible` in place of both percentages.
+     THEN the PDF shows `Condiciones de pago` and the order's saved
+          `payment_agreement` below the items and any print notes when the
+          agreement is non-blank, centered and preserving its interior line breaks
+     AND a blank agreement omits that block
+     AND neither product nor print PDFs show `Pagado` or `Pendiente`
+         percentages or the amount paid, regardless of whether the payment
+         summary has zero, partial, full, or unavailable payment progress.
+
+R20. GIVEN an authenticated operator who owns an order
+     WHEN the operator saves a `Condiciones de pago` agreement from order
+          details
+     THEN up to 1,000 characters are saved on that order as
+          `payment_agreement` after trimming surrounding whitespace, with
+          interior line breaks preserved
+     AND saving an empty or whitespace-only value clears the agreement
+     AND the value is scoped to that tenant's order, shown when details reopen,
+         and is independent for every order
+     AND an update to a foreign order returns `404`, or a trimmed value over
+         1,000 characters returns `422` without changing stored data.
+
+R21. GIVEN an authenticated operator viewing order details
+     WHEN the page renders for a print order
+     THEN a multiline `Notas adicionales` text area is visible with its saved
+          `quote_notes`, and save/clear/error feedback
+     AND when the page renders for a product order, that text area is absent
+          while the product PDF and its payment-agreement editor remain usable.
+
+R22. GIVEN an exportable print order with a latest budget whose
+     `manual_filament_cost` is null and whose saved `filament_items` contain
+     zero or more entries
+     WHEN the operator exports its PDF
+     THEN the `Filamentos` section prints one row per saved item, in saved
+          order, with `product_name` (falling back to `sku`, then
+          `Filamento <1-based index>`), `grams` in g, and the saved `cost`
+     AND `Filamentos` is the canonical `filament_total` from
+         `compute_budget_breakdown(db, latest_budget)`
+     AND zero items show `Filamentos` as zero with no invented item row.
+
+R23. GIVEN an exportable print order with a latest budget whose
+     `manual_filament_cost` is non-null
+     WHEN the operator exports its PDF
+     THEN `Filamentos` shows one `Costo manual de filamento` row with that
+          saved amount and optional `manual_grams` in g when present
+     AND `Filamentos` equals the canonical `filament_total`
+     AND stale saved `filament_items` are not printed or added to that total.
+
+R24. GIVEN an exportable print order with a latest budget
+     WHEN the operator exports its PDF
+     THEN `Costos Operativos` shows the sum of electricity, amortization,
+          the monetary error margin (`subtotal_with_error - subtotal`),
+          and `budget.extra_costs`
+     AND `Costos Post-procesado` shows the sum of assembly, sanding, and
+         painting or varnish. Neither group lists its individual inputs
+     AND for a `Delivery` order with at least one saved delivery charge,
+         `Total de envío` appears next and combines packaging and shipping
+     AND `TOTAL` equals the latest `budgets.final_price` plus that delivery
+         amount when present. Amounts use the latest budget currency.
+
+R25. GIVEN an exportable print order with latest `budgets.notes` and
+     order-level `orders.quote_notes`
+     WHEN the operator exports its PDF
+     THEN a nonblank `budgets.notes` appears under `Notas del presupuesto` inside the receipt
+          and a nonblank `orders.quote_notes` appears separately under
+          `Notas adicionales`, each with preserved line breaks
+     AND blank notes omit only their corresponding block
+     AND product PDFs omit both note blocks, even if those fields contain
+         legacy text.

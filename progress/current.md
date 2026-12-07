@@ -1,6 +1,11 @@
 # Current
 
-**Feature:** `create_order` — DONE.
+**Feature:** `export_final_budget` — DONE.
+
+The owner accepted the completed PDF export on 2026-12-07. Print quotes use
+a serrated receipt with cost totals, delivery charges, and budget notes.
+See `progress/impl_export_final_budget.md` and
+`progress/review_export_final_budget.md` for verification and acceptance.
 
 Each public form link expires two hours after issuance, including links
 already shared. Public intake rejects expired links and the dashboard issues
@@ -101,11 +106,10 @@ screens. The layout stacks below 1280 px and uses one column for products.
 All 21 affected frontend tests and the production build passed. Firefox
 checked seven widths plus the mobile breakpoint boundary with fixture data.
 
-`export_final_budget` remains `spec_ready`; its `order_payments` dependency is complete.
-R19 now uses the derived payment percentage at export time. The export design
-still asks whether the PDF should show separately agreed payment terms, such
-as a deposit schedule, alongside or instead of the paid and outstanding
-percentages.
+Earlier export spec checkpoint: `export_final_budget` was `spec_ready`; its `order_payments` dependency is complete.
+The PDF decisions are captured in the spec, including per-order free-text
+payment agreements, category-specific export statuses, and visible extra
+costs. See `specs/export_final_budget/{requirements,design,tasks}.md`.
 
 SDD status check (2026-11-22): Only `order_payments` is in progress. The export spec
 covers R1–R19, including separate product and print PDFs. Current R11 specifies
@@ -283,4 +287,3 @@ APPROVED). Marked `done` in `feature_list.json`.
 - `reports` (depends on `dashboard`) — dep done, unblocked
 - `dash_enhancement` (done — reviewer APPROVED 2026-09-10; custom favicon, global feedback popups, closeable low-stock popup notifications plus persistent product/filament/Insumo low-stock visibility, table-card filters, unified Historial movement filtering, error pages/error normalization, responsive CRUD drawers, creative detail cards, full responsive pass, and Hallmark audit; 5 browser-viewport verification tasks open for manual human pass)
 - `multi_language` (pending — added to feature_list 2026-09-09; language selection in user settings; depends on `authentication`, `dashboard`)
-- `export_final_budget` (pending — added to feature_list 2026-09-09; export of the final budget; depends on `generate_budget`)
