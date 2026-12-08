@@ -692,3 +692,19 @@ extra costs as supplies (`Costos extra (Insumos)`).
 
 **Summary:** Matched the homepage test to the bar's current markup and brand
 color class. Both focused homepage tests passed.
+
+## 2026-12-07 — order_retention completion
+
+**Transition:** `in_progress` → `done` after independent review.
+
+**Summary:** Added indexed retention selection, bounded backfill, durable local
+attachment deletion with retries, and a notice on affected orders. Migration
+verification used an isolated database. Apply and scheduling remain disabled.
+
+## 2026-12-07 — order_retention owner approval
+
+**Transition:** Owner approved the retention feature for commit.
+
+**Summary:** A local tenant pilot cleaned one eligible order. Retained orders
+keep saved additional notes and payment conditions visible as read-only text.
+The API rejects later edits. Automatic scheduling remains opt-in.

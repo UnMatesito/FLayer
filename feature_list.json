@@ -19,6 +19,6 @@
     { "name": "multi_language", "status": "pending", "depends_on": [ "authentication" ] },
     { "name": "order_payments", "status": "done", "depends_on": [ "order_status" ] },
     { "name": "export_final_budget", "status": "done", "depends_on": [ "generate_budget", "order_payments" ] },
-    { "name": "order_retention", "status": "spec_ready", "depends_on": [ "create_order", "order_status", "reports" ] }
+    { "name": "order_retention", "status": "done", "depends_on": [ "create_order", "order_status", "reports" ] }
   ]
 }

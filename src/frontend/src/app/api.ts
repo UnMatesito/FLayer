@@ -289,6 +289,7 @@ export interface Order {
   line_items?: LineItem[] | null;
   total?: number | null;
   has_budget?: boolean;
+  production_inputs_removed_at?: string | null;
   created_at: string;
   updated_at: string;
 }

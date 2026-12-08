@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
@@ -34,6 +35,7 @@ from backend.services.order_payment_service import (
     get_owned_order,
     summarize_payment,
 )
+from backend.services.order_retention_service import TERMINAL_STATUSES, add_calendar_months
 from backend.services.printer_queue_service import printer_queue_service
 from backend.services.stock_service import stock_service
 
@@ -81,9 +83,14 @@ async def get_order_detail(
 async def _update_customer_text(
     order_id: UUID, current_user: User, db: AsyncSession, field: str, value: str | None
 ) -> OrderDetailResponse:
-    order = await get_owned_order(db, order_id, current_user.id)
+    order = await get_owned_order(db, order_id, current_user.id, lock=True)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
+    if order.production_inputs_removed_at is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Se aplicó la retención del pedido. Las notas y condiciones de pago son de solo lectura.",
+        )
     if field == "quote_notes" and order.order_category != "print":
         raise HTTPException(status_code=409, detail="Additional notes are only available for print orders")
     setattr(order, field, value)
@@ -312,15 +319,18 @@ async def update_order_status(
             )
 
     # Record status history before commit
+    history_time = datetime.now(timezone.utc)
     history_entry = OrderStatusHistory(
         order_id=order_id,
         from_status=current_status,
         to_status=new_status,
         changed_by_user_id=current_user.id,
+        created_at=history_time.replace(tzinfo=None),
     )
     db.add(history_entry)
 
     order.status = new_status
+    order.retention_due_at = add_calendar_months(history_time) if new_status in TERMINAL_STATUSES else None
     if new_status == OrderStatuses.PRINTING and body.printer_id is not None:
         await printer_queue_service.queue_order_for_printing(
             db=db,

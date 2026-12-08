@@ -198,6 +198,13 @@ export default function OrderDetailPage() {
                 <Chip label={statusLabel(order.status)} color={statusColor(order.status) as any} size="medium" />
               </div>
 
+              {order.production_inputs_removed_at && (
+                <Alert severity="info" className="mb-3">
+                  Los archivos y datos técnicos de producción se eliminaron después de cinco meses.
+                  Los datos del pedido, pagos y presupuestos siguen disponibles.
+                </Alert>
+              )}
+
               <Table size="small" className="table-fixed [overflow-wrap:anywhere] [&_td]:px-1 sm:[&_td]:px-2">
                 <TableBody>
                   <TableRow>
@@ -272,7 +279,20 @@ export default function OrderDetailPage() {
               {order.files && order.files.length > 0 && <OrderAttachments orderId={order.id} files={order.files} />}
               <section className="mt-3 border-t border-line pt-3">
                 <OrderPaymentForm order={order} payment={payment} inputId="order-payment-amount" />
-                <div className="mt-4 grid gap-3">
+                {order.production_inputs_removed_at ? (
+                  <dl className="mt-4 grid gap-3">
+                    {order.order_category === 'print' && (
+                      <div>
+                        <dt className="font-semibold">Notas adicionales</dt>
+                        <dd className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{order.quote_notes || 'Sin notas adicionales'}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt className="font-semibold">Condiciones de pago</dt>
+                      <dd className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{order.payment_agreement || 'Sin condiciones de pago'}</dd>
+                    </div>
+                  </dl>
+                ) : <div className="mt-4 grid gap-3">
                   {order.order_category === 'print' && <div>
                     <TextField fullWidth multiline minRows={2} maxRows={6} label="Notas adicionales"
                       value={quoteNotes} onChange={(event) => setQuoteNotes(event.target.value)} inputProps={{ maxLength: 2000 }} />
@@ -295,7 +315,7 @@ export default function OrderDetailPage() {
                       {paymentAgreementMutation.isError && <Alert severity="error">{paymentAgreementMutation.error.message}</Alert>}
                     </div>
                   </div>
-                </div>
+                </div>}
                 {exportError && <Alert severity="error" className="mt-2">{exportError}</Alert>}
                 {closureError && (
                   <Alert severity="error" className="mt-2">

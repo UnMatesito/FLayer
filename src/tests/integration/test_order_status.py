@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from backend.models.order import Order
+from backend.models.order_status_history import OrderStatusHistory
 from backend.models.order_status import OrderStatuses, Order_statuses, OrderStatusEnum
 from backend.models.budget import Budget
 from backend.services.email_service import email_service
@@ -183,6 +184,13 @@ class TestUpdateStatus:
         )
         assert resp.status_code == 200
         assert resp.json()["status"] == OrderStatuses.CANCELLED
+        db_session.refresh(order)
+        history = db_session.execute(
+            select(OrderStatusHistory).where(OrderStatusHistory.order_id == order.id)
+        ).scalar_one()
+        from backend.services.order_retention_service import add_calendar_months
+
+        assert order.retention_due_at == add_calendar_months(history.created_at)
 
     def test_new_to_delivered_invalid(
         self, client, db_session, auth_headers, test_user

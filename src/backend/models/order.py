@@ -3,7 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, Numeric, String, Text, func, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, Text, func, text
 from sqlalchemy import JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
@@ -82,6 +82,8 @@ class Order(Base):
     )
     paid_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, server_default="0")
     payment_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    retention_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    production_inputs_removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 

@@ -72,9 +72,7 @@ class OrderAttachmentService:
         legacy_root = LEGACY_PRIVATE_ROOT.resolve()
         legacy_path = (legacy_root / key).resolve()
         if legacy_path.parent == legacy_root and legacy_path.exists():
-            root.mkdir(parents=True, exist_ok=True)
-            legacy_path.replace(path)
-            return path
+            return legacy_path
         return path
 
     def delete(self, entries: list[dict]) -> None:

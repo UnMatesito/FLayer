@@ -1,6 +1,11 @@
 # Current
 
-**Feature:** `export_final_budget` — DONE.
+**Feature:** `order_retention` — implemented and independently approved.
+
+All 466 backend and 169 frontend tests passed. The migration passed on an
+isolated database. Preview, bounded cleanup, and retries are implemented.
+Apply and scheduling stay disabled pending the rollout checks in
+`docs/order_retention_operations.md`. See `progress/impl_order_retention.md`.
 
 The owner accepted the completed PDF export on 2026-12-07. Print quotes use
 a serrated receipt with cost totals, delivery charges, and budget notes.
@@ -23,11 +28,6 @@ attachments were moved. The 59 order integration tests passed.
 Both order forms page the shared product cards in up to four columns and two
 rows, based on available width. Arrow navigation preserves selected items.
 All 22 focused picker and form tests and TypeScript passed.
-
-**Queued:** `order_retention` spec ready for human approval. Daily cleanup
-would remove old production files and order-specific technical inputs five
-calendar months after closure or cancellation. Report and CSV inputs are
-preserved. See `specs/order_retention/{requirements,design,tasks}.md`.
 
 The upload correction aligns the Next.js rewrite limit with the order API's
 200 MiB file limit and preserves files across successive picker selections.

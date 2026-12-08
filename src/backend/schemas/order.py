@@ -179,6 +179,7 @@ class OrderResponse(BaseModel):
     total: float | None = None
     quote_notes: str | None = None
     payment_agreement: str | None = None
+    production_inputs_removed_at: datetime | None = None
     has_budget: bool = False
     created_at: datetime
     updated_at: datetime

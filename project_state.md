@@ -1,8 +1,8 @@
 # Project State
 
-**Latest completed feature:** `export_final_budget`.
-**Status:** 17 features done, 1 cancelled, 1 spec ready, 1 pending.
-**Next:** `order_retention` is ready for spec approval.
+**Latest completed feature:** `order_retention`.
+**Status:** 18 features done, 1 cancelled, 1 pending.
+**Next:** Retention is ready for a controlled rollout when approved.
 
 ## Architecture
 
@@ -36,4 +36,5 @@ FastAPI + Next.js 16 + PostgreSQL (Docker) + MUI v7. SDD workflow (spec → code
 
 ## Next
 
-Review the `order_retention` spec when ready.
+Retention cleanup stays disabled until the deployment checks in
+`docs/order_retention_operations.md` are completed.

@@ -16,6 +16,7 @@ DB: PostgreSQL · ORM: SQLAlchemy 2.0 (async) · Migrations: Alembic
 | `orders` | `create_order` | `users`, `customers` |
 | `order_notes` | `create_order` | `orders` |
 | `order_status_history` | `order_status` | `orders` |
+| `order_attachment_deletions`, `order_retention_backfill` | `order_retention` | `orders`, `users` |
 | `budgets` | `generate_budget` | `orders` |
 | `budget_parameters` | `region_parameters` | `users` |
 | `filaments`, `stock_movements` | `stock_management` | `users`, `orders` |
@@ -90,6 +91,27 @@ Migration `026` adds the columns and the `closed` status lookup entry. The
 order detail derives the percentage and balance from the latest print budget
 or the product order total. Closing a delivered order records the transition
 in `order_status_history` when its saved amount covers the total.
+
+## `orders` and outbox (production-input retention, `order_retention`)
+
+Migration `031` adds nullable `orders.retention_due_at TIMESTAMPTZ` and
+`orders.production_inputs_removed_at TIMESTAMPTZ`. A matching terminal status
+transition sets the due instant five UTC calendar months later. The removal
+marker records committed metadata cleanup; the order and its accounting rows
+remain. A partial `(retention_due_at,id)` index selects due terminal orders,
+and a partial `(created_at,id)` index supports bounded legacy backfill.
+
+`order_attachment_deletions` is a durable outbox with `id`, owning
+`origin_order_id` and `user_id`, `backend_identity`, exact `storage_key`, state,
+attempts, next attempt and lease times, error code, and timestamps. Unique
+`(backend_identity,storage_key)` is a permanent tombstone against key reuse.
+Pending claims are indexed by state/time; an active-only created-time index
+supports queue age. A JSONB GIN expression index on `orders.files` supports
+exact-key reference checks across tenants.
+
+`order_retention_backfill` is a singleton with a fixed `(created_at,id)` high
+water, durable cursor pair, and completion flag. Migration does not create
+state rows or clean data; the operator command performs opt-in backfill.
 
 ## Relationship Diagram (High Level)
 

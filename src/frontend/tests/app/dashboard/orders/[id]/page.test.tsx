@@ -282,6 +282,26 @@ describe('Budget export and customer-facing order text', () => {
 });
 
 describe('Order detail layout', () => {
+  it('shows the retention notice only after production inputs were removed', async () => {
+    const original = await renderPage({ status: OrderStatuses.CLOSED, production_inputs_removed_at: null });
+    await screen.findByRole('heading', { name: 'Pedido' });
+    expect(screen.queryByText(/archivos y datos técnicos de producción se eliminaron/)).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Notas adicionales' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Condiciones de pago' })).toBeTruthy();
+    original.unmount();
+
+    await renderPage({ status: OrderStatuses.CLOSED, production_inputs_removed_at: '2026-12-07T10:00:00Z',
+      description: 'Pedido conservado', quote_notes: 'Nota guardada', payment_agreement: 'Acuerdo guardado' });
+    expect(await screen.findByText(/archivos y datos técnicos de producción se eliminaron/)).toBeTruthy();
+    expect(screen.getByText('Pedido conservado')).toBeTruthy();
+    expect(screen.getByText('Nota guardada')).toBeTruthy();
+    expect(screen.getByText('Acuerdo guardado')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Notas adicionales' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Condiciones de pago' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Guardar notas' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Guardar condiciones' })).toBeNull();
+  });
+
   it('groups attachments and uses their original indices for previews and downloads', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:reference-preview');
     URL.revokeObjectURL = vi.fn();

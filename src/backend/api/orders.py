@@ -152,6 +152,14 @@ async def _create_order_record(
         referral_source=referral_source,
     )
     db.add(order)
+    await db.flush()
+    if files_data:
+        from backend.services.order_retention_service import assert_managed_keys_assignable
+
+        try:
+            await assert_managed_keys_assignable(db, order.id, files_data)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     await db.commit()
     await db.refresh(order)
     return order

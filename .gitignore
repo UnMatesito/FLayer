@@ -16,5 +16,6 @@
 src/.coverage
 src/frontend/tsconfig.tsbuildinfo
 src/uploads
+/src/private_uploads/
 
 .hallmark
